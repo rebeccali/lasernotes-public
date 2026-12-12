@@ -1,0 +1,4 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/note_card" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingStart="5dp" android:paddingEnd="5dp" android:paddingTop="5dp" android:paddingBottom="5dp">
+    <TextView android:id="@+id/note_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="32dp" android:maxLines="4" android:ellipsize="end" android:hyphenationFrequency="normal" android:gravity="center_vertical" android:fontFamily="serif" android:textSize="13sp" android:textColor="#253829"/>
+    <TextView android:id="@+id/line1" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="34dp" android:maxLines="2" android:ellipsize="end" android:hyphenationFrequency="normal" android:gravity="center_vertical" android:textSize="12sp" android:textColor="#2f4434"/>
+</LinearLayout>

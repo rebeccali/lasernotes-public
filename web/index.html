@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="theme-color" content="#f8f7f1">
+    <title>LaserNotes</title>
+    <link rel="stylesheet" href="/style.css">
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/">Laser<span>Notes</span>
+      </a>
+        <div class="filters" id="notebookTools" hidden>
+          <button id="new" class="primary">＋ New note</button>
+          <nav aria-label="Notebook views">
+            <button data-state="active">Notes</button>
+            <button data-state="archived">Archive</button>
+            <button data-state="trash">Trash</button>
+          </nav>
+          <input id="search" aria-label="Search notes" type="search" placeholder="Search notes">
+        </div>
+      <div class="account-tools" id="accountTools" hidden>
+        <button id="checkUpdates" type="button">Check for updates</button>
+        <button id="logout" type="button">Sign out</button>
+      </div>
+    </header>
+    <p id="updateStatus" role="status" hidden></p>
+    <main>
+      <section id="pair" hidden>
+        <h1>Open your notebook</h1>
+        <form id="login">
+          <label>Pairing key<input id="key" type="password" required autocomplete="current-password">
+          </label>
+          <button class="primary">Connect</button>
+        </form>
+      </section>
+      <section id="home" hidden>
+        <div id="cards"></div>
+        <p><a href="/api/android/LaserNotes.apk" download>Download Android APK</a></p>
+      </section>
+      <dialog id="editor">
+        <form id="edit">
+          <div id="photos"></div>
+          <small id="pinLabel" hidden>◆  Pinned</small>
+          <div class="heading">
+            <textarea id="title" rows="1" maxlength="512" placeholder="Untitled" aria-label="Title"></textarea>
+
+          </div>
+          <div id="body" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Note text" aria-placeholder="Write a note…"></div>
+          <details id="tools"><summary>Note tools</summary>
+            <div id="swatches" role="group" aria-label="Note color"></div>
+            <div id="bar">
+              <button type="button" data-action="scale">Scale recipe</button>
+              <button type="button" data-action="check">☑ Checklist</button>
+              <button type="button" data-action="bullet">• Bullet</button>
+              <button type="button" data-action="indent">Indent</button>
+              <button type="button" data-action="outdent">Outdent</button>
+              <button type="button" data-action="link">Link</button>
+            </div>
+            <div id="scaler" hidden>
+              <label>Recipe multiplier <input id="factor" type="number" min="0.001" step="any" value="2"></label>
+              <button type="button" id="applyScale">Apply</button>
+              <output id="scalePreview"></output>
+            </div>
+            <div class="photo-actions">
+              <button type="button" id="choosePhoto">Upload photo</button>
+              <input type="file" id="photo" accept="image/png,image/jpeg,image/webp" hidden>
+              <button type="button" id="pastePhoto">Paste photo</button>
+              <button type="button" id="removePhoto">Remove photo</button>
+            </div>
+          </details>
+          <div class="options">
+            <input type="hidden" id="color">
+            <label><input type="checkbox" id="pinned"> Pinned</label>
+            <select id="state" aria-label="Note location">
+              <option value="active">Notebook</option>
+              <option value="archived">Archive</option>
+              <option value="trash">Trash</option>
+            </select>
+            <button type="button" id="close">Close</button>
+            <button class="primary" id="save">Save</button>
+          </div>
+          <p id="editMsg" role="status"></p>
+        </form>
+      </dialog>
+      <p id="msg" role="status"></p>
+    </main>
+  </body>
+</html>

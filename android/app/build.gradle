@@ -1,0 +1,12 @@
+plugins { id 'com.android.application' version '8.13.2' }
+android {
+    namespace 'dev.lasernotes'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'dev.lasernotes'
+        minSdk 28
+        targetSdk 35
+        versionCode 4
+        versionName '1.3'
+    }
+}

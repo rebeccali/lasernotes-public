@@ -1,0 +1,61 @@
+import Foundation
+
+@main
+struct Tests {
+    static func main() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = Store(directory: folder)
+        let note = Note(title: "Shopping", body: "- [ ] 1 cup oil")
+        try store.transaction { try $0.save(note) }
+        var book = try store.transaction()
+        precondition(book.notes[note.id]?.body == note.body && book.dirty.contains(note.id))
+
+        var result = note
+        result.rev = String(repeating: "a", count: 64)
+        var newer = note
+        newer.body = Markdown.toggle(note.body)
+        try book.save(newer)
+        try book.acknowledge(note, result: result)
+        precondition(book.dirty.contains(note.id) && book.notes[note.id]?.body == "- [x] 1 cup oil")
+        precondition(book.notes[note.id]?.rev == result.rev)
+        book.uploads[note.id] = [String(repeating: "c", count: 64)]
+        result.title = "Changed elsewhere"
+        result.rev = String(repeating: "b", count: 64)
+        let forks = try book.reconcile([result])
+        let copy = forks[note.id]!
+        precondition(book.notes[note.id] == result && book.notes[copy]?.body == newer.body)
+        precondition(book.uploads[copy]?.count == 1 && book.uploads[note.id] == nil)
+        precondition(book.dirty == [copy] && book.notes[copy]?.rev == "")
+        var accepted = book.notes[copy]!
+        accepted.rev = result.rev
+        _ = try book.reconcile([accepted])
+        precondition(book.notes.count == 1 && book.dirty.isEmpty)
+        _ = try book.reconcile([])
+        precondition(book.notes.count == 1 && book.dirty.count == 1)
+        var bad = result
+        bad.id = "../bad"
+        do { _ = try book.reconcile([bad]); fatalError("Invalid ID accepted") }
+        catch NotebookError.invalid {}
+        var pinned = Note(title: "Pinned", pinned: true)
+        try book.save(pinned)
+        precondition(book.visible().first?.id == pinned.id)
+        pinned.state = "trash"
+        try book.save(pinned)
+        precondition(book.visible("trash", query: "PIN").count == 1)
+
+        precondition(Markdown.scale("  * [x] 1 1/2 cups\n½ tsp\n⅓ oz\n1–2\n2/0 cups\n", by: 2)
+                     == "  * [x] 3 cups\n1 tsp\n0.667 oz\n1–2\n2/0 cups\n")
+        precondition(Markdown.format("  - [ ] Bread", .bullet) == "  - Bread")
+        precondition(Markdown.toggle("  * [X] Milk") == "  * [ ] Milk")
+        precondition(Markdown.format("- item", .checklist) == "- [ ] item")
+        precondition(Markdown.groups(Markdown.link, "[Test](https://example.org)")?[1] == "Test")
+        let pairing = try Pairing(address: "https://notebook.example:8443/", token: "test")
+        precondition(pairing.origin.appendingPathComponent("notes").path == "/api/notes")
+        for invalid in ["http://example.org", "https://user@example.org", "https://example.org/path"] {
+            do { _ = try Pairing(address: invalid, token: "test"); fatalError("Invalid origin accepted") }
+            catch NotebookError.invalid {}
+        }
+        print("Notebook storage, conflicts, editing and pairing checks passed")
+    }
+}
