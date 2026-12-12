@@ -3,7 +3,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct Editor: View {
-    let note: Note
+    let initial: Note
+    private var note: Note { library.book.notes[initial.id] ?? initial }
     @EnvironmentObject private var library: Library
     @State private var selection = NSRange(location: 0, length: 0)
     @State private var reading = false

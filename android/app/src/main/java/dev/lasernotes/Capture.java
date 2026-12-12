@@ -29,7 +29,7 @@ public class Capture extends UI {
     Widget.refresh(this);
     Sync.start(this);
   };
-  boolean ready;
+  boolean ready, saved;
   LinearLayout palette;
   @Override
   public void onCreate(Bundle state) {
@@ -41,6 +41,7 @@ public class Capture extends UI {
       return;
     }
     boolean fresh = note == null;
+    saved = !fresh;
     if (fresh)
       note = Store.fresh(getIntent().getBooleanExtra("list", false));
     page();
@@ -123,7 +124,7 @@ page.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
 message = label("", 13);
 page.addView(message);
 ready = true;
-changed(title, this::persist);
+changed(title, () -> persist("title", title.getText().toString()));
 body.addTextChangedListener(new android.text.TextWatcher() {
   int newline = -1;
   public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
@@ -144,7 +145,7 @@ body.addTextChangedListener(new android.text.TextWatcher() {
         return;
       }
     }
-    persist();
+    persist("body", text.toString());
   }
 });
 tint();
@@ -162,30 +163,28 @@ void tint() {
   page.setBackgroundColor(Store.PALETTE[i]);
   for(int j=0;j<palette.getChildCount();j++){TextView chip=(TextView)palette.getChildAt(j);chip.setText(i==j?"✓":"");chip.setSelected(i==j);}
 }
-void persist() {
+void persist(String field, Object value) {
   if (!ready)
     return;
   synchronized (Store.class) {
     JSONObject current = Store.get(this, note.optString("id"));
-    if (current != null && !Store.same(current, note)) {
-      Store.fork(note);
-      toast("Concurrent edit saved as a separate copy");
-    } else if (current != null)
-      Store.put(note, "rev", current.optString("rev"));
-    Store.put(note, "title", title.getText().toString());
-    Store.put(note, "body", body.getText().toString());
+    if (current == null && saved) {
+      finish();
+      return;
+    }
+    if (current != null)
+      note = current;
+    if (field != null)
+      Store.put(note, field, value);
     Store.dirty(this, note);
+    saved = true;
   }
   message.setText("Saved on this phone");
   timer.removeCallbacks(push);
   timer.postDelayed(push, 1400);
 }
 void option(String key, Object value) {
-  persist();
-  synchronized (Store.class) {
-    Store.put(note, key, value);
-    Store.dirty(this, note);
-  }
+  persist(key, value);
   tint();
   timer.removeCallbacks(push);
   timer.postDelayed(push, 250);
@@ -382,7 +381,8 @@ public void onActivityResult(int req, int result, Intent data) {
   super.onActivityResult(req, result, data);
   if (req != PICK_PHOTO || result != RESULT_OK || data == null || data.getData() == null)
     return;
-  persist();
+  persist(null, null);
+  if (isFinishing()) return;
   String id = note.optString("id");
   Uri photo = data.getData();
   Sync.worker.execute(() -> importPhoto(id, photo));

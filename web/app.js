@@ -1,3 +1,5 @@
+import {saveNote} from './save.mjs';
+
 const $ = id => document.getElementById(id);
 const colors = ['paper', 'sage', 'apricot', 'sky', 'lilac', 'rose', 'butter'];
 let notes = [], view = 'active', editing = null, saving = false;
@@ -138,7 +140,7 @@ function draw() {
         const lines = n.body.split('\n');
         lines[i] = line.replace(/\[[ xX]\]/, box.checked ? '[x]' : '[ ]');
         try {
-          await api('notes', {...n, body: lines.join('\n')});
+          await saveNote(api, n, {...n, body: lines.join('\n')});
         } catch (e) {
           status(e.message);
         }
@@ -664,18 +666,13 @@ $('edit').onsubmit = async e => {
     for (const k of ['title', 'color', 'state']) n[k] = $(k).value;
     n.body = bodyText();
     n.pinned = $('pinned').checked;
-    try {
-      editing = await api('notes', n);
-    } catch (err) {
-      if (err.status !== 409) throw err;
-      editing = await api('notes', {
-        ...n,
-        id: crypto.randomUUID(),
-        rev: '',
-        title: (n.title.slice(0, 490) + ' (conflict copy)').trim()
-      });
-      $('msg').textContent = 'Concurrent edit preserved as a separate note.';
+    const saved = await saveNote(api, editing, n);
+    if (!saved) {
+      closeEditor();
+      await refresh();
+      return;
     }
+    editing = saved;
     const f = pendingPhoto;
     if (f) {
       const data = await new Promise((resolve, reject) => {

@@ -53,20 +53,30 @@ final class Store {
       throw new IllegalStateException("Local storage full");
   }
   static synchronized void dirty(Context c, JSONObject n) {
+    JSONObject previous = get(c, n.optString("id"));
+    if (previous != null && !previous.optBoolean("dirty"))
+      put(n, "base", previous);
     put(n, "dirty", true);
     put(n, "updated", System.currentTimeMillis());
     write(c, n);
   }
+  static final String[] FIELDS = {"title", "body", "state", "color", "pinned"};
   static boolean same(JSONObject a, JSONObject b) {
-    for (String k : new String[] {"title", "body", "state", "color", "pinned"})
+    for (String k : FIELDS)
       if (!a.optString(k).equals(b.optString(k)))
         return false;
     return true;
   }
-  static void fork(JSONObject n) {
-    put(n, "id", UUID.randomUUID().toString());
-    put(n, "rev", "");
-    String t = n.optString("title");
-    put(n, "title", t.substring(0, Math.min(t.length(), 480)) + " (conflict copy)");
+  // The baseline is local-only. An older installation may have dirty
+  // notes without one, in which case the pending edit wins as a whole.
+  static void rebase(JSONObject local, JSONObject server) {
+    JSONObject base = local.optJSONObject("base");
+    if (base != null) {
+      for (String field : FIELDS)
+        if (local.optString(field).equals(base.optString(field)))
+          put(local, field, server.opt(field));
+    }
+    put(local, "rev", server.optString("rev"));
+    put(local, "base", server);
   }
 }

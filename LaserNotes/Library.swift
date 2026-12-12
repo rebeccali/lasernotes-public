@@ -50,19 +50,15 @@ final class Library: ObservableObject {
             var note = previous
             update(&note)
             book = try Store.shared().transaction { disk in
-                if let latest = disk.notes[previous.id], latest.sameContent(as: previous) {
-                    note.rev = latest.rev
-                    note.cover = latest.cover
+                if let latest = disk.notes[previous.id] {
+                    note = note.merged(over: latest, base: previous)
                 } else if !creating {
-                    note.fork()
+                    return
                 }
                 try disk.save(note)
                 if let photo { disk.uploads[note.id, default: []].append(photo) }
             }
-            if previous.id != note.id {
-                selection = note.id
-                warning = "Another editor changed this note. Your edit is in a conflict copy."
-            }
+            guard book.notes[previous.id] != nil else { selection = nil; return }
             status = "Saved on this device"
             refreshWidget()
             schedule()
@@ -102,15 +98,20 @@ final class Library: ObservableObject {
         do {
             let api = API(pairing: pairing)
             let store = try Store.shared()
-            let remote = try await api.notes()
-            var forks: [String: String] = [:]
-            book = try store.transaction { forks = try $0.reconcile(remote) }
-            if let selection, let copy = forks[selection] { self.selection = copy }
-            if !forks.isEmpty { warning = "Concurrent edits saved as separate conflict copies." }
-            for id in book.dirty {
-                guard let sent = book.notes[id] else { continue }
-                let result = try await api.send(sent)
-                book = try store.transaction { try $0.acknowledge(sent, result: result) }
+            // Another writer may land between GET and POST. Refresh and retry
+            // without changing IDs, then leave edits queued if contention persists.
+            for attempt in 0..<3 {
+                do {
+                    let remote = try await api.notes()
+                    book = try store.transaction { try $0.reconcile(remote) }
+                    if let selection, book.notes[selection] == nil { self.selection = nil }
+                    for id in book.dirty {
+                        guard let sent = book.notes[id] else { continue }
+                        let result = try await api.send(sent)
+                        book = try store.transaction { try $0.acknowledge(sent, result: result) }
+                    }
+                    break
+                } catch NotebookError.stale where attempt < 2 { continue }
             }
             for (id, queue) in book.uploads {
                 guard let note = book.notes[id], !note.rev.isEmpty else { continue }

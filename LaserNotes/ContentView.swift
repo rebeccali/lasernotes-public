@@ -69,7 +69,7 @@ struct ContentView: View {
             }
             .navigationDestination(item: $library.selection) { id in
                 if let note = library.book.notes[id] {
-                    Editor(note: note).id(id)
+                    Editor(initial: note).id(id)
                 } else {
                     ContentUnavailableView("Note unavailable", systemImage: "note.text")
                 }

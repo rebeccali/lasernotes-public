@@ -165,8 +165,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def route(self, post):
         path = urlsplit(self.path).path
-        if not post and path in ('/', '/app.js', '/style.css'):
-            name, kind = {'/': ('index.html', 'text/html; charset=utf-8'), '/app.js': ('app.js', 'text/javascript'), '/style.css': ('style.css', 'text/css')}[path]
+        assets = {
+            '/': ('index.html', 'text/html; charset=utf-8'),
+            '/app.js': ('app.js', 'text/javascript'),
+            '/save.mjs': ('save.mjs', 'text/javascript'),
+            '/style.css': ('style.css', 'text/css'),
+        }
+        if not post and path in assets:
+            name, kind = assets[path]
             return self.reply(200, (ROOT / 'web' / name).read_bytes(), kind)
         auth = self.headers.get('Authorization', '')
         bearer = auth.startswith('Bearer ') and hmac.compare_digest(digest(auth[7:].encode()), TOKEN_HASH)

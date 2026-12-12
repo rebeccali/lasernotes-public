@@ -22,20 +22,27 @@ struct Tests {
         book.uploads[note.id] = [String(repeating: "c", count: 64)]
         result.title = "Changed elsewhere"
         result.rev = String(repeating: "b", count: 64)
-        let forks = try book.reconcile([result])
-        let copy = forks[note.id]!
-        precondition(book.notes[note.id] == result && book.notes[copy]?.body == newer.body)
-        precondition(book.uploads[copy]?.count == 1 && book.uploads[note.id] == nil)
-        precondition(book.dirty == [copy] && book.notes[copy]?.rev == "")
-        var accepted = book.notes[copy]!
-        accepted.rev = result.rev
-        _ = try book.reconcile([accepted])
+        try book.reconcile([result])
+        precondition(book.notes.count == 1 && book.notes[note.id]?.body == newer.body)
+        precondition(book.notes[note.id]?.title == result.title && book.notes[note.id]?.rev == result.rev)
+        precondition(book.uploads[note.id]?.count == 1 && book.dirty == [note.id])
+        result.body = "Simultaneous edit"
+        result.state = "trash"
+        result.rev = String(repeating: "d", count: 64)
+        try book.reconcile([result])
+        precondition(book.notes[note.id]?.body == newer.body && book.notes[note.id]?.state == "trash")
+        let accepted = book.notes[note.id]!
+        try book.reconcile([accepted])
         precondition(book.notes.count == 1 && book.dirty.isEmpty)
-        _ = try book.reconcile([])
-        precondition(book.notes.count == 1 && book.dirty.count == 1)
+        try book.save(accepted)
+        try book.reconcile([])
+        precondition(book.notes.isEmpty && book.dirty.isEmpty && book.uploads.isEmpty)
+        try book.save(note)
+        try book.reconcile([])
+        precondition(book.notes[note.id] != nil && book.dirty.contains(note.id))
         var bad = result
         bad.id = "../bad"
-        do { _ = try book.reconcile([bad]); fatalError("Invalid ID accepted") }
+        do { try book.reconcile([bad]); fatalError("Invalid ID accepted") }
         catch NotebookError.invalid {}
         var pinned = Note(title: "Pinned", pinned: true)
         try book.save(pinned)

@@ -2,7 +2,7 @@
 all: check test core android ios
 
 android:
-	cd android && ./gradlew assembleDebug
+	cd android && ./gradlew testDebugUnitTest assembleDebug
 
 ios:
 	xcodebuild build -project LaserNotes.xcodeproj -scheme LaserNotes \
@@ -11,7 +11,8 @@ ios:
 
 test:
 	python3 -m unittest discover -s tests -v
-	node --check web/app.js
+	node --input-type=module --check < web/app.js
+	node --test tests/save.test.mjs
 
 check:
 	python3 tools/genproj.py

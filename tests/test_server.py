@@ -51,6 +51,11 @@ class Notebook(unittest.TestCase):
         conn.close()
         return result
 
+    def test_browser_save_module_is_served(self):
+        status, script, _ = self.request('/save.mjs', auth=False)
+        self.assertEqual(200, status)
+        self.assertEqual((ROOT / 'web/save.mjs').read_bytes(), script)
+
     def test_browser_pairing_and_csrf(self):
         self.assertEqual(401, self.request('/api/notes', auth=False)[0])
         code, _, cookie = self.request('/api/login', {}, headers={'Origin': laser.ORIGIN})

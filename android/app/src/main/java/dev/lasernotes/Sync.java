@@ -93,50 +93,13 @@ final class Sync {
     String status = "Synced";
     boolean ok = true;
     try {
-      JSONArray rows = new JSONArray(json(c, "notes", null));
-      Map<String, JSONObject> remote = new HashMap<>();
-      for (int i = 0; i < rows.length(); i++) {
-        JSONObject n = rows.getJSONObject(i);
-        remote.put(n.getString("id"), n);
-      }
-      List<JSONObject> pending = new ArrayList<>();
-      synchronized (Store.class) {
-        for (JSONObject local : Store.all(c)) {
-          String id = local.getString("id");
-          JSONObject server = remote.remove(id);
-          if (local.optBoolean("dirty")) {
-            if (server != null && Store.same(local, server)) {
-              Store.write(c, server);
-              continue;
-            }
-            if (!local.optString("rev").equals(server == null ? "" : server.optString("rev"))) {
-              Store.fork(local);
-              Store.dirty(c, local);
-              movePending(c, id, local.getString("id"));
-              if (server != null)
-                Store.write(c, server);
-              else
-                Store.notes(c).edit().remove(id).commit();
-            }
-            pending.add(local);
-          } else if (server != null) {
-            if (!local.optString("rev").equals(server.optString("rev")))
-              Store.write(c, server);
-          } else
-            Store.notes(c).edit().remove(id).commit();
-        }
-        for (JSONObject n : remote.values()) Store.write(c, n);
-      }
-      for (JSONObject sent : pending) {
-        JSONObject result = new JSONObject(json(c, "notes", sent));
-        synchronized (Store.class) {
-          JSONObject latest = Store.get(c, sent.getString("id"));
-          if (latest != null && Store.same(latest, sent))
-            Store.write(c, result);
-          else if (latest != null) {
-            Store.put(latest, "rev", result.getString("rev"));
-            Store.write(c, latest);
-          }
+      for (int attempt = 0; ; attempt++) {
+        try {
+          syncNotes(c);
+          break;
+        } catch (Failure failure) {
+          if (failure.code != 409 || attempt >= 2)
+            throw failure;
         }
       }
       for (JSONObject n : Store.all(c)) {
@@ -169,14 +132,53 @@ final class Sync {
     c.sendBroadcast(new Intent(EVENT).setPackage(c.getPackageName()));
     return ok;
   }
-  static void movePending(Context c, String oldId, String newId) throws IOException {
-    File[] items = photos(c, oldId).listFiles((d, n) -> n.startsWith("pending-"));
-    if (items == null)
-      return;
-    File dir = photos(c, newId);
-    dir.mkdirs();
-    for (File f : items)
-      if (!f.renameTo(new File(dir, f.getName())))
-        throw new IOException("Cannot move queued photo");
+  static void syncNotes(Context c) throws Exception {
+    JSONArray rows = new JSONArray(json(c, "notes", null));
+    Map<String, JSONObject> remote = new HashMap<>();
+    for (int i = 0; i < rows.length(); i++) {
+      JSONObject n = rows.getJSONObject(i);
+      remote.put(n.getString("id"), n);
+    }
+    List<JSONObject> pending = new ArrayList<>();
+    synchronized (Store.class) {
+      for (JSONObject local : Store.all(c)) {
+        String id = local.getString("id");
+        JSONObject server = remote.remove(id);
+        if (local.optBoolean("dirty")) {
+          if (server != null) {
+            Store.rebase(local, server);
+            if (Store.same(local, server)) {
+              Store.write(c, server);
+              continue;
+            }
+            Store.write(c, local);
+          } else if (!local.optString("rev").isEmpty()) {
+            // The file was removed from the vault. Never recreate it.
+            Store.notes(c).edit().remove(id).commit();
+            continue;
+          }
+          local.remove("base");
+          pending.add(local);
+        } else if (server != null) {
+          if (!local.optString("rev").equals(server.optString("rev")))
+            Store.write(c, server);
+        } else
+          Store.notes(c).edit().remove(id).commit();
+      }
+      for (JSONObject n : remote.values()) Store.write(c, n);
+    }
+    for (JSONObject sent : pending) {
+      JSONObject result = new JSONObject(json(c, "notes", sent));
+      synchronized (Store.class) {
+        JSONObject latest = Store.get(c, sent.getString("id"));
+        if (latest != null && Store.same(latest, sent))
+          Store.write(c, result);
+        else if (latest != null) {
+          Store.put(latest, "rev", result.getString("rev"));
+          Store.put(latest, "base", result);
+          Store.write(c, latest);
+        }
+      }
+    }
   }
 }
