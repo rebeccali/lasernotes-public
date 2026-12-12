@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Manage users · LaserNotes</title>
+    <link rel="stylesheet" href="/style.css">
+    <script type="module" src="/users.js"></script>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/">Laser<span>Notes</span></a>
+      <a href="/">Back to notebook</a>
+    </header>
+    <main id="userAdmin">
+      <h1>Manage users</h1>
+      <p>Each person gets a private notebook. Everyone on this server can see names and user IDs when sharing a note.</p>
+
+      <section class="paper">
+        <h2>Add a user</h2>
+        <form id="createUser" autocomplete="off">
+          <label>Display name
+            <input id="displayName" required maxlength="64" placeholder="Sam">
+          </label>
+          <label>User ID
+            <input id="userId" required maxlength="32" pattern="[a-z][a-z0-9_\-]{0,31}"
+              title="Start with a lowercase letter. Use lowercase letters, digits, underscores or hyphens."
+              autocapitalize="none" spellcheck="false" placeholder="sam" aria-describedby="idHelp">
+          </label>
+          <button class="primary" disabled>Create user</button>
+        </form>
+        <p id="idHelp">You can change the display name later. The user ID is permanent.</p>
+      </section>
+
+      <p id="adminStatus" role="status">Loading users…</p>
+      <h2>People on this server</h2>
+      <ul id="userList"></ul>
+
+      <dialog id="editUser" aria-labelledby="editTitle">
+        <form id="changeUser" autocomplete="off">
+          <h2 id="editTitle"></h2>
+          <p id="editInfo"></p>
+          <label id="renameField">Display name
+            <input id="newName" required maxlength="64">
+          </label>
+          <p id="editError" role="alert"></p>
+          <div class="options">
+            <button type="button" id="cancel">Cancel</button>
+            <button class="primary" id="confirm"></button>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog id="keyDialog" aria-labelledby="keyTitle">
+        <h2 id="keyTitle"></h2>
+        <p><strong>This key is shown only once.</strong> It opens the entire notebook.</p>
+        <p id="keyInfo"></p>
+        <label>Server address <input id="address" readonly></label>
+        <label>Pairing key <input id="pairingKey" readonly autocomplete="off" spellcheck="false"></label>
+        <div class="options">
+          <button id="copyKey">Copy key</button>
+          <button class="primary" id="done">I saved it</button>
+        </div>
+        <p id="copyStatus" role="status"></p>
+      </dialog>
+    </main>
+  </body>
+</html>

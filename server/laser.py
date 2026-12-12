@@ -19,7 +19,7 @@ from threading import RLock
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from accounts import OWNER, accounts, configure
+from accounts import AccountError, OWNER, accounts, change_account, configure
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = Path(os.getenv('LASER_DATA', '~/Library/Application Support/LaserNotes')).expanduser().resolve()
@@ -268,6 +268,35 @@ def photo_request(user, ident, photo, cover_only, obj):
     return {'id': hash_id}, 'application/json'
 
 
+def directory(user):
+    return dict(me=user, users=[dict(id=uid, name=item['name']) for uid, item in USERS.items()])
+
+
+def manage_account(obj):
+    global USERS
+    action, uid, name = obj.get('action'), obj.get('user'), obj.get('name')
+    require(action in ('add-user', 'set-name', 'rotate-key') and isinstance(uid, str),
+            400, 'Invalid account request')
+    fields = {'action', 'user'}
+    if action != 'rotate-key':
+        fields.add('name')
+        require(isinstance(name, str), 400, 'Provide a display name')
+    require(set(obj) == fields, 400, 'Unexpected account fields')
+    try:
+        config, key = change_account(DATA, atomic, action, uid, name, owner_hash=USERS[OWNER]['key_hash'])
+    except AccountError as error:
+        raise Error(400, str(error)) from error
+    updated = accounts(config)
+    for sid, (account, _) in list(SESSIONS.items()):
+        if account not in updated or updated[account]['key_hash'] != USERS[account]['key_hash']:
+            SESSIONS.pop(sid, None)
+    USERS = updated
+    result = directory(OWNER)
+    if key:
+        result['key'] = key
+    return result
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
@@ -289,17 +318,14 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def route(self, post):
-        path = urlsplit(self.path).path
-        assets = {
-            '/': ('index.html', 'text/html; charset=utf-8'),
-            '/app.js': ('app.js', 'text/javascript'),
-            '/save.mjs': ('save.mjs', 'text/javascript'),
-            '/style.css': ('style.css', 'text/css'),
-        }
-        if not post and path in assets:
-            name, kind = assets[path]
-            return self.reply(200, (ROOT / 'web' / name).read_bytes(), kind)
+    def read_object(self, limit):
+        length = int(self.headers.get('Content-Length', '0'))
+        require(0 < length <= limit, 413, 'Request too large')
+        obj = json.loads(self.rfile.read(length))
+        require(isinstance(obj, dict), 400, 'Expected an object')
+        return obj
+
+    def authenticate(self, path, post):
         auth = self.headers.get('Authorization', '')
         bearer = None
         if auth.startswith('Bearer '):
@@ -312,7 +338,10 @@ class Handler(BaseHTTPRequestHandler):
         if post:
             require(self.headers.get('Content-Type', '').split(';')[0] == 'application/json', 415, 'Expected JSON')
             origin = self.headers.get('Origin')
-            require(origin == ORIGIN if origin else bearer, 403, 'Untrusted request origin')
+            # Native clients omit Origin. Let revoked bearer keys reach the
+            # 401 check below so those devices can prompt for a new key.
+            if origin is not None or not auth.startswith('Bearer '):
+                require(origin == ORIGIN, 403, 'Untrusted request origin')
         if path == '/api/login' and post:
             now = time.monotonic()
             FAILURES[:] = [t for t in FAILURES if now - t < 60]
@@ -325,17 +354,47 @@ class Handler(BaseHTTPRequestHandler):
                     SESSIONS.pop(key, None)
             sid = secrets.token_urlsafe(32)
             SESSIONS[sid] = (bearer, now + 7 * 86400)
-            return self.reply(200, {}, cookie='__Host-laser=' + sid + '; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=604800')
+            return bearer, sid, now + 7 * 86400
         session, expiry = SESSIONS.get(sid, (None, 0))
         user = bearer if auth else (session if expiry > time.monotonic() else None)
         require(user in USERS, 401, 'Pair this device')
         require(self.headers.get('X-Laser-User', user) == user, 401, 'Account changed')
+        return user, sid, expiry
+
+    def route(self, post):
+        path = urlsplit(self.path).path
+        assets = {
+            '/': ('index.html', 'text/html; charset=utf-8'),
+            '/app.js': ('app.js', 'text/javascript'),
+            '/save.mjs': ('save.mjs', 'text/javascript'),
+            '/style.css': ('style.css', 'text/css'),
+        }
+        if not post and path in assets:
+            name, kind = assets[path]
+            return self.reply(200, (ROOT / 'web' / name).read_bytes(), kind)
+        with STORE_LOCK:
+            user, sid, expiry = self.authenticate(path, post)
+        if path == '/api/login' and post:
+            return self.reply(200, {}, cookie='__Host-laser=' + sid + '; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=604800')
         if not post and path == '/api/users':
-            return self.reply(200, dict(me=user, users=[dict(id=uid, name=item['name'])
-                                                       for uid, item in USERS.items()]))
+            return self.reply(200, directory(user))
+        if path in ('/users', '/users.js') or (post and path == '/api/users'):
+            require(user == OWNER, 403, 'Only the server owner can manage users')
+            require(not self.headers.get('Authorization'), 403, 'Use the paired browser')
+            if not post:
+                asset, kind = ('users.html', 'text/html; charset=utf-8') if path == '/users' else ('users.js', 'text/javascript')
+                return self.reply(200, (ROOT / 'web' / asset).read_bytes(), kind)
+            require(path == '/api/users', 404, 'Unknown endpoint')
+            require(self.headers.get('Origin') == ORIGIN, 403, 'Untrusted request origin')
+            obj = self.read_object(4096)
+            with STORE_LOCK:
+                # Another request may have rotated the key while the body arrived.
+                require(SESSIONS.get(sid) == (OWNER, expiry) and expiry > time.monotonic(), 401, 'Pair this browser')
+                result = manage_account(obj)
+            return self.reply(200, result)
         if post and path == '/api/check-updates':
             require(self.headers.get('Origin') == ORIGIN, 403, 'Untrusted request origin')
-            require(session == user and expiry > time.monotonic(), 401, 'Pair this browser')
+            require(SESSIONS.get(sid) == (user, expiry) and expiry > time.monotonic(), 401, 'Pair this browser')
             require(user == OWNER, 403, 'Only the server owner can deploy updates')
             require(os.getenv('LASER_AUTO_DEPLOY') == '1', 503,
                     'Automatic deployment is disabled on the server')
@@ -347,7 +406,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise Error(503, 'Could not start an update check on the server')
             return self.reply(202, {})
         if post and path == '/api/logout':
-            SESSIONS.pop(sid, None)
+            with STORE_LOCK:
+                SESSIONS.pop(sid, None)
             return self.reply(200, {}, cookie='__Host-laser=; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=0')
         if not post and path == '/api/notes':
             with STORE_LOCK:
@@ -368,13 +428,11 @@ class Handler(BaseHTTPRequestHandler):
         obj = None
         if post:
             require(path == '/api/notes' or share or (match and not match.group(2)), 404, 'Unknown endpoint')
-            length = int(self.headers.get('Content-Length', '0'))
-            limit = MAX_PHOTO * 4 // 3 + 100 if match else LIMIT * 6 + 4096
-            require(0 < length <= limit, 413, 'Request too large')
-            obj = json.loads(self.rfile.read(length))
-            require(isinstance(obj, dict), 400, 'Expected an object')
-        # Authorize using current grants under the same lock as the actual operation.
+            obj = self.read_object(MAX_PHOTO * 4 // 3 + 100 if match else LIMIT * 6 + 4096)
+        # A slow upload can outlive its pairing key or a sharing grant.
+        # Recheck access under the same lock as the actual operation.
         with STORE_LOCK:
+            self.authenticate(path, post)
             kind = 'application/json'
             if match:
                 result, kind = photo_request(user, *match.groups(), urlsplit(self.path).query == 'cover=1', obj)

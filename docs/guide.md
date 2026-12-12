@@ -24,7 +24,9 @@ The installer starts two user LaunchAgents. The server listens on 127.0.0.1:8731
 
 Server setup prints the key once. The server stores only its hash. Check your password manager or ask the person who set up the notebook for the key.
 
-If the key is lost, the server administrator can replace it. **All devices will need to pair again.** From the project folder on the server, run the following commands and save the new key in a password manager.
+If a key is lost, the server owner can open [Manage users](sharing.md#manage-users-in-the-browser) in a paired browser and select **Regenerate key**. Only that user needs to pair again. Save the replacement key before closing the dialog.
+
+If the owner is locked out, run the following commands from the project folder on the server to replace the owner key. Save it in a password manager. Restarting the service signs all browsers out.
 
 ```sh
 python3 server/laser.py rotate-key

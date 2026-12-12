@@ -17,4 +17,4 @@ When you see **Synced**, you’re ready. Connecting also uploads any notes and p
 
 ## Other platforms and setup
 
-The same notebook works on [Android](docs/guide.md#android-and-widget) and in a browser. For a new notebook, see [server setup](docs/guide.md#set-up-the-server). For source builds, see [development instructions](docs/guide.md#build-and-check).
+The same notebook works on [Android](docs/guide.md#android-and-widget) and in a browser. See how to [add users and share notes](docs/sharing.md). For a new notebook, see [server setup](docs/guide.md#set-up-the-server). For source builds, see [development instructions](docs/guide.md#build-and-check).

@@ -10,17 +10,27 @@ Return to the same menu to stop sharing. On the web, uncheck the name and save. 
 
 The owner's vault holds the only Markdown file. Sharing a plain Markdown file for the first time adds LaserNotes metadata to keep its ID stable. If both people change the body, the last successful save wins for the whole body, including checkboxes.
 
-## Add a second account
+## Manage users in the browser
 
-The existing notebook keeps its key and vault under the account ID `owner`. Run these commands **on the server** from the updated checkout. Replace the example names and user ID. The restart command assumes the macOS installer.
+1. Open the web notebook with the original server owner's pairing key. Select **Manage users**.
+2. Enter a display name, check the suggested user ID and select **Create user**. The ID is permanent.
+3. Save the new key before closing the dialog. Send the new user the server address and **their own key** privately. They need access to the server on the private network.
+
+The new user can connect right away. They start with an empty notebook. Everyone can see the names and IDs in the sharing directory. Use **Rename** to change a display name without affecting notes or sharing.
+
+Use **Regenerate key** if a key is lost. The old key immediately stops working for that person and their browser sessions end. Pair their devices again with the new key. If you replace your own key, save it before leaving the dialog so you can sign back in. Anyone paired as the server owner can issue new keys for any account, so keep the owner key private.
+
+Mobile installations stay bound to one account to keep offline notes separate. In a browser, sign out before switching accounts.
+
+## Command-line alternative
+
+The original notebook keeps the account ID `owner`. Run these commands from the project folder on the server. Save the key printed once by `add-user`. The restart command assumes the macOS installer.
 
 ```sh
 python3 server/laser.py set-name --user owner --name "Alex"
 python3 server/laser.py add-user --user sam --name "Sam"
 launchctl kickstart -k "gui/$(id -u)/dev.lasernotes.server"
 ```
-
-Save the new key shown once by `add-user` and give it privately to the new user. Give their device access to the server’s HTTPS address on the private network. Pair on their own device with the updated app. Mobile installations stay bound to one account to keep offline notes separate. In a browser, sign out before switching accounts. All paired users can see the directory of account IDs and display names.
 
 By default the new vault lives in the server data directory under `users/sam/vault/`. To use a separate Obsidian vault instead, pass `--vault "/path/to/Other Vault"` to `add-user`. Its `LaserNotes/` folder must be empty or absent. The server operator can read the files in both vaults.
 
