@@ -1,6 +1,6 @@
 # LaserNotes
 
-Write notes and checklists offline and sync them with your own Markdown notebook.
+LaserNotes is a self-hosted Google Keep replacement for Android, iPhone, and the web. Write notes and checklists, share individual notes, and sync everything to your own Markdown vault. The Android and iPhone apps also work offline.
 
 <p align="center">
   <a href="docs/screenshots/web.png"><img src="docs/screenshots/web.png" width="74%" alt="LaserNotes in a browser with notes and checklists arranged in four columns"></a>
