@@ -3,30 +3,43 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <meta name="theme-color" content="#f8f7f1">
+    <meta name="theme-color" content="#f7f7f4">
     <title>LaserNotes</title>
     <link rel="stylesheet" href="/style.css">
     <script type="module" src="/app.js"></script>
   </head>
   <body>
-    <header>
-      <a class="brand" href="/">Laser<span>Notes</span>
-      </a>
-        <div class="filters" id="notebookTools" hidden>
-          <button id="new" class="primary">＋ New note</button>
-          <nav aria-label="Notebook views">
-            <button data-state="active">Notes</button>
-            <button data-state="archived">Archive</button>
-            <button data-state="trash">Trash</button>
-          </nav>
+    <header class="notebook-header">
+      <a class="brand" href="/" aria-label="LaserNotes">Laser<span>Notes</span></a>
+      <div class="filters" id="notebookTools" hidden>
+        <nav aria-label="Notebook views">
+          <button data-state="active">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14a1 1 0 0 1 1 1v11l-6 6H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM14 21v-6h6M8 8h8M8 12h4"/></svg>
+            Notes
+          </button>
+          <button data-state="archived">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="19" height="4" rx="1"/><path d="M4.5 8v12h15V8m-10 4h5"/></svg>
+            Archive
+          </button>
+          <button data-state="trash">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1.5 15h11L19 6m-9 5v6m4-6v6"/></svg>
+            Trash
+          </button>
+        </nav>
+        <label class="search-field">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
           <input id="search" aria-label="Search notes" type="search" placeholder="Search notes">
-        </div>
-      <div class="account-tools" id="accountTools" hidden>
-        <span id="accountName"></span>
-        <button id="manageUsers" type="button" hidden>Manage users</button>
-        <button id="checkUpdates" type="button">Check for updates</button>
-        <button id="logout" type="button">Sign out</button>
+        </label>
       </div>
+      <details id="accountTools" hidden>
+        <summary title="Account"><span id="initial" aria-hidden="true"></span><span id="accountName"></span></summary>
+        <div class="account-actions">
+          <button id="manageUsers" type="button" hidden>Manage users</button>
+          <button id="checkUpdates" type="button">Check for updates</button>
+          <a href="/api/android/LaserNotes.apk" download>Download Android APK</a>
+          <button id="logout" type="button">Sign out</button>
+        </div>
+      </details>
     </header>
     <p id="updateStatus" role="status" hidden></p>
     <main>
@@ -39,13 +52,31 @@
         </form>
       </section>
       <section id="home" hidden>
+        <div class="collection">
+          <h1 id="viewName">All notes</h1>
+          <span id="noteCount"></span>
+          <div class="layouts" role="group" aria-label="Note layout">
+            <button id="grid" title="Grid view" aria-label="Grid view" aria-pressed="true">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+            </button>
+            <button id="list" title="List view" aria-label="List view" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+            </button>
+          </div>
+          <button id="new" class="primary">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
+            New note
+          </button>
+        </div>
         <div id="cards"></div>
-        <p><a href="/api/android/LaserNotes.apk" download>Download Android APK</a></p>
+        <template id="pin">
+          <svg class="pin" role="img" aria-label="Pinned" viewBox="0 0 24 24"><path d="M7 3h10l-1.5 2v6l3 3v1H5.5v-1l3-3V5Z"/><path d="M12 15v6"/></svg>
+        </template>
       </section>
-      <dialog id="editor">
+      <dialog id="editor" aria-label="Note editor">
         <form id="edit">
           <div id="photos"></div>
-          <small id="pinLabel" hidden>◆  Pinned</small>
+          <small id="pinLabel" hidden>Pinned</small>
           <div class="heading">
             <textarea id="title" rows="1" maxlength="512" placeholder="Untitled" aria-label="Title"></textarea>
 
@@ -81,7 +112,7 @@
           <div class="options">
             <input type="hidden" id="color">
             <label><input type="checkbox" id="pinned"> Pinned</label>
-            <select id="state" aria-label="Note location">
+            <select aria-label="Note location" id="state">
               <option value="active">Notebook</option>
               <option value="archived">Archive</option>
               <option value="trash">Trash</option>

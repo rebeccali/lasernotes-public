@@ -24,7 +24,7 @@ The installer starts two user LaunchAgents. The server listens on 127.0.0.1:8731
 
 Server setup prints the key once. The server stores only its hash. Check your password manager or ask the person who set up the notebook for the key.
 
-If a key is lost, the server owner can open [Manage users](sharing.md#manage-users-in-the-browser) in a paired browser and select **Regenerate key**. Only that user needs to pair again. Save the replacement key before closing the dialog.
+To replace a lost key, sign in to the web notebook as the server owner. Select your name → [Manage users](sharing.md#manage-users-in-the-browser) → **Regenerate key** for the affected user. Only that user needs to pair again. Save the replacement key before closing the dialog.
 
 If the owner is locked out, run the following commands from the project folder on the server to replace the owner key. Save it in a password manager. Restarting the service signs all browsers out.
 
@@ -44,7 +44,7 @@ python3 scripts/install-mac.py --auto-deploy
 
 The deploy agent checks GitHub every minute while that account is logged in. It runs the server tests before accepting a new revision from `main`, then restarts LaserNotes and checks the local web page. If that check fails, it restores the previous code and restarts again. Deploys use the existing notebook data directory. A restart requires browsers to pair again.
 
-While signed in to the web notebook, click **Check for updates** to start that same deploy job immediately.
+The server owner can start that same deploy job immediately from the web notebook. Select your name → **Check for updates**.
 
 Check `~/Library/Application Support/LaserNotes/deploy.log` for deployed revisions and errors.
 
@@ -64,7 +64,9 @@ Subsequent snapshots push automatically. A failed push leaves local commits avai
 
 Setup creates `LaserNotes/` beneath the vault you select. Each note is an ordinary UTF-8 Markdown file with a title heading, body and a trailing HTML comment containing its stable ID, color, pin and archive state. Obsidian hides the comment in reading view. Preserve it when editing or renaming files. Newly created top-level Markdown files in this folder appear on refresh. Keep duplicate files with the same embedded ID out of this folder.
 
-The web notebook refreshes every 15 seconds while visible outside the editor. Save explicitly in the web editor. The server checks a SHA-256 revision before replacing a file. On a stale revision, the clients retry on the same note. Edits to different fields survive together. If two clients edit the same field, the last successful submission wins, even if an offline device reconnects much later. The entire body, including checkboxes, counts as one field. A file removed from the vault stays deleted. Older Android edits queued before upgrading may replace all fields on the first sync. Trash is reversible and still represented in the vault and Git history. Discarded content can also persist in older backups.
+In the web notebook, switch between **Grid view** and **List view** beside **New note**. The browser remembers your preference. Small screens use a single column. Check off tasks directly on a card, or open it to edit the full note. Select **Save** to keep your edits. Press Escape or select **Close** to leave the editor.
+
+The web notebook refreshes every 15 seconds while visible outside the editor. The server checks a SHA-256 revision before replacing a file. On a stale revision, the clients retry on the same note. Edits to different fields survive together. If two clients edit the same field, the last successful submission wins, even if an offline device reconnects much later. The entire body, including checkboxes, counts as one field. A file removed from the vault stays deleted. Older Android edits queued before upgrading may replace all fields on the first sync. Trash is reversible and still represented in the vault and Git history. Discarded content can also persist in older backups.
 
 On macOS, the server stores private configuration, separate photo bytes and the backup repo in `~/Library/Application Support/LaserNotes`. Android encrypts its pairing key with Android Keystore, uses app-private storage and disables app backups. Browser sessions use Secure, HTTP-only, SameSite cookies and expire after seven days or a server restart. The deployment assumes a trusted server account and a private tailnet. Use device locks and disk encryption to protect local notes and widget contents.
 
@@ -93,7 +95,7 @@ cp /path/to/signed/LaserNotes.apk "$data/LaserNotes.apk.next"
 mv "$data/LaserNotes.apk.next" "$data/LaserNotes.apk"
 ```
 
-The paired web notebook has a **Download Android APK** link for the first installation or update. In version 1.2 and later, use **Download update** in the Android app and confirm the installation in Android. The first time, Android asks you to allow installations from LaserNotes. APK downloads use the existing pairing credentials. Publishing a new file takes effect on the next download.
+In the web notebook, select your name and choose **Download Android APK** for the first installation or update. In version 1.2 and later, use **Download update** in the Android app and confirm the installation in Android. The first time, Android asks you to allow installations from LaserNotes. APK downloads use the existing pairing credentials. Publishing a new file takes effect on the next download.
 
 - Tap **＋ Note** or **☑ List** for immediate capture. Notes save locally as you type. Sync runs after edits, on opening the notebook, and periodically when Android permits background jobs. Tap the status line to retry.
 - In both the Android and web editors, type directly in the note and tap a checkbox to toggle it. Pick from seven note color swatches (paper, sage, apricot, sky, lilac, rose and butter).
