@@ -20,13 +20,67 @@ header {
   flex-wrap: wrap;
   gap: 8px 16px;
   border-bottom: 1px solid #d7d8ce;
-  padding: 5px clamp(12px,2vw,32px);
+  padding: 10px clamp(12px,2vw,32px);
 }
 
-.account-tools {
+header a { color: inherit; }
+.notebook-header .brand { white-space: nowrap; }
+
+#accountTools {
+  position: relative;
+  margin-left: auto;
+  min-width: 0;
+}
+#accountTools summary {
   display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid #bdc2b4;
+  border-radius: 8px;
+  cursor: pointer;
+  list-style: none;
+}
+#accountTools summary::-webkit-details-marker { display: none; }
+#accountTools summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+#accountName {
+  max-width: min(10rem, 30vw);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.account-actions {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 6px);
+  right: 0;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 5px;
+  border: 1px solid #d7d8ce;
+  border-radius: 12px;
+  background: #fffef8;
+  box-shadow: 0 6px 20px #252e281c;
+}
+.account-actions > * {
+  display: block;
+  width: 100%;
+  text-align: left;
+  text-decoration: none;
+  padding: 11px 14px;
+  border: 0;
+  border-radius: 7px;
+}
+#accountTools summary:hover, #accountTools[open] summary, .account-actions a:hover {
+  background: #e8eadd;
 }
 
 #updateStatus {
@@ -77,20 +131,36 @@ h2 {
   font-size: 30px;
 }
 
-.heading,.filters,.options,nav,#bar {
+.heading,.options,nav,#bar {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
 
-.heading,.filters {
+.heading {
   justify-content: space-between;
 }
 
 .filters {
   flex: 1;
-  min-width: 0;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.filters nav { flex-wrap: nowrap; }
+.filters button { white-space: nowrap; min-height: 40px; }
+#search { justify-self: end; width: min(100%, 22rem); min-width: 0; }
+
+@media (max-width: 900px) {
+  .filters { order: 1; flex-basis: 100%; }
+}
+@media (max-width: 600px) {
+  .filters { grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
+  .filters nav { grid-area: 2 / 1 / 3 / -1; }
+  .filters nav button { flex: 1; padding-inline: 4px; }
+  #search { width: 100%; font-size: 16px; }
 }
 
 button,input,select {
@@ -209,16 +279,8 @@ input:not([type=checkbox]) {
   color: inherit;
 }
 #editor #title { flex: 1; min-width: 0; resize: none; field-sizing: content; color: inherit; }
-.filters { justify-content: start; }
-#search { margin-left: auto; max-width: 100%; }
 [hidden] { display: none !important; }
-@media (max-width: 800px) {
-  .filters { order: 1; flex-basis: 100%; }
-}
-@media (max-width: 540px) {
-  #search { width: 100%; }
 
-}
 .note-row {
   position: relative;
   min-height: 1.55em;
@@ -304,7 +366,7 @@ input:not([type=checkbox]) {
   justify-self: start;
 }
 
-button:focus-visible,a:focus-visible,input:focus-visible {
+button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible {
   outline: 3px solid #ce693d;
   outline-offset: 2px;
 }
@@ -371,10 +433,7 @@ article .grip { display: none; }
 #sharing { border: 1px solid currentColor; border-radius: 10px; padding: 10px; }
 #people { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 8px; }
 #people label { cursor: pointer; }
-#accountName { overflow-wrap: anywhere; }
 
-.account-tools { align-items: center; }
-header a { color: inherit; }
 #userAdmin {
   max-width: 840px;
   padding-block: clamp(24px, 5vw, 54px);

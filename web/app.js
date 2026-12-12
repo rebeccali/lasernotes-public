@@ -26,6 +26,7 @@ function screen(paired) {
     directory = null;
     notes = [];
     $('cards').replaceChildren();
+    $('accountTools').open = false;
     $('accountName').textContent = '';
   }
   $('pair').hidden = paired;
@@ -59,6 +60,21 @@ $('login').onsubmit = async e => {
   } catch (e) {
     status(e.message);
   }
+};
+const accountTools = $('accountTools');
+function closeAccountTools(event) {
+  if (accountTools.open && !accountTools.contains(event.target)) accountTools.open = false;
+}
+document.addEventListener('click', closeAccountTools);
+document.addEventListener('focusin', closeAccountTools);
+accountTools.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && accountTools.open) {
+    accountTools.open = false;
+    accountTools.querySelector('summary').focus();
+  }
+});
+accountTools.querySelector('.account-actions').onclick = event => {
+  if (event.target.closest('button, a')) accountTools.open = false;
 };
 $('manageUsers').onclick = () => {
   if (!editing || dismiss()) location.assign('/users');

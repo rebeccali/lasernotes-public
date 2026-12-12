@@ -9,24 +9,26 @@
     <script type="module" src="/app.js"></script>
   </head>
   <body>
-    <header>
-      <a class="brand" href="/">Laser<span>Notes</span>
-      </a>
-        <div class="filters" id="notebookTools" hidden>
-          <button id="new" class="primary">＋ New note</button>
-          <nav aria-label="Notebook views">
-            <button data-state="active">Notes</button>
-            <button data-state="archived">Archive</button>
-            <button data-state="trash">Trash</button>
-          </nav>
-          <input id="search" aria-label="Search notes" type="search" placeholder="Search notes">
-        </div>
-      <div class="account-tools" id="accountTools" hidden>
-        <span id="accountName"></span>
-        <button id="manageUsers" type="button" hidden>Manage users</button>
-        <button id="checkUpdates" type="button">Check for updates</button>
-        <button id="logout" type="button">Sign out</button>
+    <header class="notebook-header">
+      <a class="brand" href="/">Laser<span>Notes</span></a>
+      <div class="filters" id="notebookTools" hidden>
+        <button id="new" class="primary">＋ New note</button>
+        <nav aria-label="Notebook views">
+          <button data-state="active">Notes</button>
+          <button data-state="archived">Archive</button>
+          <button data-state="trash">Trash</button>
+        </nav>
+        <input id="search" aria-label="Search notes" type="search" placeholder="Search notes">
       </div>
+      <details id="accountTools" hidden>
+        <summary><span id="accountName"></span></summary>
+        <div class="account-actions">
+          <button id="manageUsers" type="button" hidden>Manage users</button>
+          <button id="checkUpdates" type="button">Check for updates</button>
+          <a href="/api/android/LaserNotes.apk" download>Download Android APK</a>
+          <button id="logout" type="button">Sign out</button>
+        </div>
+      </details>
     </header>
     <p id="updateStatus" role="status" hidden></p>
     <main>
@@ -40,7 +42,6 @@
       </section>
       <section id="home" hidden>
         <div id="cards"></div>
-        <p><a href="/api/android/LaserNotes.apk" download>Download Android APK</a></p>
       </section>
       <dialog id="editor">
         <form id="edit">

@@ -12,7 +12,7 @@ The owner's vault holds the only Markdown file. Sharing a plain Markdown file fo
 
 ## Manage users in the browser
 
-1. Open the web notebook with the original server owner's pairing key. Select **Manage users**.
+1. Open the web notebook with the original server owner's pairing key. Select your name in the top right, then **Manage users**.
 2. Enter a display name, check the suggested user ID and select **Create user**. The ID is permanent.
 3. Save the new key before closing the dialog. Send the new user the server address and **their own key** privately. They need access to the server on the private network.
 
