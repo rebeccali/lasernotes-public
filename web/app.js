@@ -39,7 +39,7 @@ async function refresh() {
     if (directory !== account) return;
     notes = latest;
     $('accountName').textContent = account.users.find(person => person.id === account.me).name;
-    $('checkUpdates').hidden = account.me !== 'owner';
+    $('manageUsers').hidden = $('checkUpdates').hidden = account.me !== 'owner';
     screen(true);
     if (!editing) draw();
   } catch (e) {
@@ -59,6 +59,9 @@ $('login').onsubmit = async e => {
   } catch (e) {
     status(e.message);
   }
+};
+$('manageUsers').onclick = () => {
+  if (!editing || dismiss()) location.assign('/users');
 };
 $('checkUpdates').onclick = async () => {
   const button = $('checkUpdates');
@@ -831,6 +834,9 @@ $('bar').onclick = e => {
     updateBody();
   }
 };
+window.addEventListener('pageshow', event => {
+  if (event.persisted) location.reload();
+});
 await refresh();
 setInterval(() => {
   if (!document.hidden && !$('editor').open && !$('home').hidden) refresh();

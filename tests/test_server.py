@@ -21,7 +21,7 @@ class Notebook(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        root = Path(self.tmp.name)
+        root = Path(self.tmp.name).resolve()
         laser.DATA = root / 'data'
         laser.DATA.mkdir()
         self.vault = root / 'vault'
@@ -196,6 +196,120 @@ class Notebook(unittest.TestCase):
         self.assertEqual(403, self.request('/api/check-updates', {}, False, session)[0])
         self.assertEqual(401, self.request('/api/notes', self.note, False, {**session, 'X-Laser-User': 'owner'})[0])
         self.assertEqual(401, self.request('/api/users', headers={**session, 'Authorization': 'Bearer bad'})[0])
+
+    def browser(self, key):
+        headers = {'Authorization': 'Bearer ' + key, 'Origin': laser.ORIGIN}
+        code, _, cookie = self.request('/api/login', {}, headers=headers)
+        self.assertEqual(200, code)
+        return {'Cookie': cookie.split(';')[0], 'Origin': laser.ORIGIN}
+
+    def owner_browser(self):
+        self.config = laser.DATA / 'config.json'
+        self.config.write_text(json.dumps(dict(laser.USERS['owner'], origin=laser.ORIGIN)))
+        return self.browser(self.token)
+
+    def test_user_controls_require_owner_browser(self):
+        owner = self.owner_browser()
+        add = dict(action='add-user', user='sam', name='Sam')
+        _, created, _ = self.request('/api/users', add, False, owner)
+        guest = self.browser(created['key'])
+        for path in ('/users', '/users.js'):
+            self.assertEqual(401, self.request(path, auth=False)[0])
+            self.assertEqual(403, self.request(path)[0])
+            self.assertEqual(403, self.request(path, None, False, guest)[0])
+            self.assertEqual(200, self.request(path, None, False, owner)[0])
+
+        original = self.config.read_bytes()
+        rotate = dict(action='rotate-key', user='owner')
+        for headers, status in [
+            ({'Origin': laser.ORIGIN}, 401),
+            ({'Cookie': owner['Cookie']}, 403),
+            ({**owner, 'Origin': 'https://other.test'}, 403),
+            ({'Origin': laser.ORIGIN, 'Authorization': 'Bearer ' + self.token}, 403),
+            (guest, 403),
+            ({**guest, 'X-Laser-User': 'owner'}, 401),
+        ]:
+            self.assertEqual(status, self.request('/api/users', rotate, False, headers)[0])
+        self.assertEqual(original, self.config.read_bytes())
+        self.assertEqual({'me': 'sam', 'users': [{'id': 'owner', 'name': 'Owner'},
+                                                  {'id': 'sam', 'name': 'Sam'}]},
+                         self.request('/api/users', None, False, guest)[1])
+
+    def test_manage_users_preserves_notes_and_revokes_only_replaced_keys(self):
+        owner = self.owner_browser()
+        def change(action, user, **fields):
+            data = dict(action=action, user=user, **fields)
+            code, result, _ = self.request('/api/users', data, False, owner)
+            self.assertEqual(200, code)
+            self.assertEqual(laser.USERS, laser.accounts(json.loads(self.config.read_text())))
+            if 'key' in result:
+                self.assertNotIn(result['key'], self.config.read_text())
+            return result
+
+        self.request('/api/notes', self.note)
+        key = change('add-user', 'sam', name='Sam')['key']
+        self.assertTrue((laser.DATA / 'users/sam/vault').is_dir())
+        one, two = self.browser(key), self.browser(key)
+        self.assertEqual([], self.request('/api/notes', None, False, one)[1])
+        self.request('/api/shares/' + self.note['id'], dict(user='sam', enabled=True))
+        change('set-name', 'owner', name='Alex')
+        renamed = change('set-name', 'sam', name=' Sam Lee ')
+        self.assertEqual({'me': 'owner', 'users': [{'id': 'owner', 'name': 'Alex'},
+                                                    {'id': 'sam', 'name': 'Sam Lee'}]}, renamed)
+        self.assertEqual(self.note['id'], self.request('/api/notes', None, False, one)[1][0]['id'])
+        replacement = change('rotate-key', 'sam')['key']
+        for headers in (one, two, {'Authorization': 'Bearer ' + key}):
+            self.assertEqual(401, self.request('/api/notes', None, False, headers)[0])
+        guest = self.browser(replacement)
+        other_owner = self.browser(self.token)
+        new_owner = change('rotate-key', 'owner')['key']
+        for headers in (owner, other_owner, {'Authorization': 'Bearer ' + self.token}):
+            self.assertEqual(401, self.request('/api/notes', None, False, headers)[0])
+        for headers in (guest, self.browser(new_owner)):
+            self.assertEqual(self.note['id'], self.request('/api/notes', None, False, headers)[1][0]['id'])
+
+    def test_key_replaced_during_save(self):
+        owner = self.owner_browser()
+        started, resume = threading.Event(), threading.Event()
+        read = laser.Handler.read_object
+
+        def paused_read(handler, limit):
+            if handler.path == '/api/notes':
+                started.set()
+                if not resume.wait(5):
+                    raise TimeoutError()
+            return read(handler, limit)
+
+        with patch.object(laser.Handler, 'read_object', paused_read), concurrent.futures.ThreadPoolExecutor(1) as pool:
+            saving = pool.submit(self.request, '/api/notes', self.note)
+            try:
+                self.assertTrue(started.wait(5))
+                rotate = dict(action='rotate-key', user='owner')
+                self.assertEqual(200, self.request('/api/users', rotate, False, owner)[0])
+            finally:
+                resume.set()
+            self.assertEqual(401, saving.result()[0])
+        self.assertEqual([], list(self.vault.glob('*.md')))
+
+    def test_invalid_account_changes_leave_configuration_untouched(self):
+        owner = self.owner_browser()
+        original = self.config.read_bytes()
+        add = dict(action='add-user', user='sam', name='Sam')
+        for invalid in [
+            dict(add, user='../outside'), dict(add, user='owner'), dict(add, user=None),
+            dict(add, name='OWNER'), dict(add, name=' '), dict(add, name='a\nb'),
+            dict(add, name='a' * 65), dict(add, name=[]), dict(add, vault=str(self.vault)),
+            dict(add, key_hash='x'), dict(add, action='setup'), dict(add, action='set-name'),
+            dict(action='set-name', user='owner'), dict(action='rotate-key', user='unknown'),
+            dict(action='rotate-key', user='owner', name='Unexpected'),
+        ]:
+            self.assertEqual(400, self.request('/api/users', invalid, False, owner)[0])
+        self.assertEqual(original, self.config.read_bytes())
+        self.assertFalse((laser.DATA / 'users').exists())
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            codes = pool.map(lambda _: self.request('/api/users', add, False, owner)[0], range(2))
+            self.assertEqual([200, 400], sorted(codes))
+        self.assertEqual(laser.USERS, laser.accounts(json.loads(self.config.read_text())))
 
     def test_collaboration_and_revocation(self):
         other = self.add_second()
