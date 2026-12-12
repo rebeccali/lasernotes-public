@@ -23,26 +23,34 @@ async function api(path, data, headers = {}) {
 }
 function screen(paired) {
   if (!paired) {
+    sizes.disconnect();
     directory = null;
     notes = [];
     $('cards').replaceChildren();
     $('accountTools').open = false;
-    $('accountName').textContent = '';
+    $('initial').textContent = $('accountName').textContent = '';
   }
   $('pair').hidden = paired;
   $('home').hidden = $('notebookTools').hidden = $('accountTools').hidden = !paired;
 }
-async function refresh() {
+async function refresh(background = false) {
   try {
     const account = await api('users');
     directory = account;
     const latest = await api('notes');
     if (directory !== account) return;
-    notes = latest;
+    const changed = !background || notes.length !== latest.length || latest.some((n, i) => {
+      const old = notes[i];
+      return n.id !== old.id || n.rev !== old.rev || n.cover !== old.cover ||
+        n.updated !== old.updated || n.ownerName !== old.ownerName ||
+        n.mine !== old.mine || n.sharedWith.join() !== old.sharedWith.join();
+    });
+    if (!editing) notes = latest;
     $('accountName').textContent = account.users.find(person => person.id === account.me).name;
+    $('initial').textContent = Array.from($('accountName').textContent)[0]?.toUpperCase() || '';
     $('manageUsers').hidden = $('checkUpdates').hidden = account.me !== 'owner';
     screen(true);
-    if (!editing) draw();
+    if (!editing && changed) draw();
   } catch (e) {
     if (e.status === 401)
       screen(false);
@@ -129,9 +137,55 @@ function caretAtClick(event) {
   const range = document.caretRangeFromPoint?.(event.clientX, event.clientY);
   return range && {node: range.startContainer, offset: range.startOffset};
 }
+// Keep DOM and keyboard order in sync with the pinned-first date order.
+// Each card occupies enough 4px grid tracks for its own content and gutter.
+const sizes = new ResizeObserver(entries => {
+  for (const {target, borderBoxSize} of entries) {
+    const height = borderBoxSize?.[0]?.blockSize ?? target.offsetHeight;
+    target.style.gridRowEnd = 'span ' + Math.ceil((height + 18) / 4);
+  }
+});
+function setLayout(mode) {
+  $('cards').classList.toggle('list', mode === 'list');
+  for (const id of ['grid', 'list']) $(id).setAttribute('aria-pressed', id === mode);
+}
+for (const mode of ['grid', 'list']) {
+  $(mode).onclick = () => {
+    setLayout(mode);
+    try { localStorage.setItem('noteLayout', mode); } catch {}
+  };
+}
+try { if (localStorage.getItem('noteLayout') === 'list') setLayout('list'); } catch {}
+
+const dateFormat = new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric'});
+function noteFooter(note, lines) {
+  const footer = el('footer');
+  const date = new Date(note.updated);
+  const time = el('time', date.getFullYear() === new Date().getFullYear()
+    ? dateFormat.format(date) : date.toLocaleDateString());
+  time.dateTime = date.toISOString();
+  time.title = 'Edited ' + date.toLocaleString();
+  footer.append(time);
+  if (!note.mine || note.sharedWith.length) {
+    footer.append(el('span', note.mine ? 'Shared' : 'Shared by ' + note.ownerName));
+  }
+  const tasks = lines.map(line => listMarker.exec(line)?.[3]).filter(marker => marker !== undefined);
+  if (tasks.length) {
+    const done = tasks.filter(marker => marker !== ' ').length;
+    const progress = el('span', done + ' / ' + tasks.length);
+    const meter = el('progress');
+    meter.max = tasks.length;
+    meter.value = done;
+    meter.setAttribute('aria-label', 'Completed tasks');
+    progress.prepend(meter);
+    footer.append(progress);
+  }
+  return footer;
+}
 let displayedSearch = '';
 function draw() {
   const cards = $('cards');
+  sizes.disconnect();
   cards.replaceChildren();
   document.querySelectorAll('nav button')
       .forEach(
@@ -145,6 +199,8 @@ function draw() {
               n => n.state === view &&
                   (n.title + ' ' + n.body).toLowerCase().includes(search))
           .sort((a, b) => b.pinned - a.pinned || b.updated - a.updated);
+  $('viewName').textContent = {active: 'All notes', archived: 'Archive', trash: 'Trash'}[view];
+  $('noteCount').textContent = matches.length;
   if (!matches.length)
     cards.append(Object.assign(
         el('p',
@@ -156,19 +212,29 @@ function draw() {
     const card = el('article');
     card.className = 'card ' + (colors.includes(n.color) ? n.color : 'paper');
     if (n.cover) card.append(coverImage(photoUrl(n), true));
-    if (!n.mine) card.append(el('small', 'Shared by ' + n.ownerName));
-    else if (n.sharedWith.length) card.append(el('small', 'Shared'));
-    if (n.pinned) card.append(el('small', '◆  Pinned'));
     const h = el('h3'), open = el('button', n.title || 'Untitled');
     open.onclick = e => {
       const point = e.detail && caretAtClick(e);
       const offset = point && open.contains(point.node) ? point.offset : 0;
-      if (edit(n, card)) $('title').setSelectionRange(offset, offset);
+      if (edit(n)) $('title').setSelectionRange(offset, offset);
     };
     h.append(open);
+    if (n.pinned) h.append($('pin').content.cloneNode(true));
     card.append(h);
-    n.body.split('\n').forEach((line, i) => {
-      const p = makeRow(line);
+    const lines = n.body.split('\n');
+    const preview = el('div');
+    preview.className = 'preview';
+    let remaining = 420;
+    for (const [i, line] of lines.entries()) {
+      if (i >= 12 || remaining <= 0) break;
+      const snippet = line.length > remaining
+        ? line.slice(0, remaining).replace(/\s+\S{0,24}$/, '').trimEnd() + '…' : line;
+      const p = makeRow(snippet);
+      if (line.length > remaining) {
+        // A cut-off URL must never become a link to a different destination.
+        for (const link of p.querySelectorAll('a')) link.replaceWith(link.textContent);
+      }
+      remaining -= line.length;
       const box = p.querySelector('input');
       if (box) box.onchange = async () => {
         box.disabled = true;
@@ -191,7 +257,7 @@ function draw() {
           range.setEnd(point.node, point.offset);
           offset = range.toString().length;
         }
-        if (!edit(n, card)) return;
+        if (!edit(n)) return;
         const row = body.children[i];
         const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
         let node;
@@ -202,15 +268,24 @@ function draw() {
         }
         placeCaret(node || row, node ? Math.max(0, offset) : row.childNodes.length);
       };
-      card.append(p);
-    });
+      preview.append(p);
+    }
+    card.append(preview);
+    if (preview.childElementCount < lines.length || remaining < 0) {
+      const more = el('button', 'Read more');
+      more.className = 'more';
+      card.append(more);
+    }
+    card.append(noteFooter(n, lines));
     card.onclick = event => {
-      if (event.target === card && edit(n, card)) {
+      if (event.target.closest('.note-row, h3 button')) return;
+      if (edit(n) && !event.target.closest('.more, .cover')) {
         const row = body.lastElementChild;
         placeCaret(row, row.childNodes.length);
       }
     };
     cards.append(card);
+    sizes.observe(card);
   }
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
@@ -668,7 +743,7 @@ function edit(n = {
   color: 'paper',
   pinned: false,
   state: 'active'
-}, card = null) {
+}) {
   if (editing && !dismiss()) return false;
   editing = n;
   showPeople(n);
@@ -687,14 +762,9 @@ function edit(n = {
   $('pinLabel').hidden = !n.pinned;
   $('editMsg').textContent = '';
   const editor = $('editor');
-  if (card) {
-    card.before(editor);
-    card.hidden = true;
-  } else {
-    $('cards').prepend(editor);
-  }
   editor.className = 'card ' + (colors.includes(n.color) ? n.color : 'paper');
-  editor.show();
+  editor.showModal();
+  editor.scrollTop = 0;
   $('title').focus();
 
   return true;
@@ -706,8 +776,6 @@ function closeEditor() {
   editing = null;
   const editor = $('editor');
   editor.close();
-  if (editor.nextElementSibling?.hidden) editor.nextElementSibling.hidden = false;
-  $('home').after(editor);
 }
 function dismiss() {
   if (saving) return;
@@ -855,5 +923,5 @@ window.addEventListener('pageshow', event => {
 });
 await refresh();
 setInterval(() => {
-  if (!document.hidden && !$('editor').open && !$('home').hidden) refresh();
+  if (!document.hidden && !$('editor').open && !$('home').hidden) refresh(true);
 }, 15000);
