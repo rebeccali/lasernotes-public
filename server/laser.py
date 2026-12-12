@@ -19,6 +19,8 @@ from threading import RLock
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from accounts import OWNER, accounts, configure
+
 ROOT = Path(__file__).resolve().parents[1]
 DATA = Path(os.getenv('LASER_DATA', '~/Library/Application Support/LaserNotes')).expanduser().resolve()
 COLORS = ('paper', 'sage', 'apricot', 'sky', 'lilac', 'rose', 'butter')
@@ -31,6 +33,7 @@ MAX_APK = 32 * 1024 * 1024
 SESSIONS = {}
 FAILURES = []
 STORE_LOCK = RLock()
+USERS = {}
 
 
 class Error(Exception):
@@ -72,12 +75,15 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def files():
+def files(user=OWNER):
+    vault = Path(USERS[user]['vault'])
+    require(vault.is_dir(), 503, 'Vault unavailable')
+    prefix = 'lasernotes/' if user == OWNER else 'lasernotes/' + user + '/'
     notes = {}
-    for path in sorted(VAULT.glob('*.md')):
+    for path in sorted(vault.glob('*.md')):
         if path.name.startswith('.') or not stat.S_ISREG(path.lstat().st_mode):
             continue
-        require(path.stat().st_size <= LIMIT * 2, 422, 'Oversize Markdown file: ' + path.name)
+        require(path.stat().st_size <= LIMIT * 2, 422, 'Oversize Markdown file')
         raw = path.read_bytes()
         content = raw.decode('utf-8').replace('\r\n', '\n')
         body, mark, tail = content.rpartition(MARK)
@@ -88,26 +94,26 @@ def files():
                 if not isinstance(meta, dict) or not re.fullmatch(UID, meta['id']):
                     raise ValueError('Invalid metadata')
             except (ValueError, TypeError, KeyError, AssertionError):
-                raise Error(422, 'Invalid LaserNotes metadata in ' + path.name)
+                raise Error(422, 'Invalid LaserNotes metadata')
         else:
             body = content
         title = path.stem
         if body.startswith('# '):
             title, _, body = body[2:].partition('\n')
             body = body.removeprefix('\n')
-        ident = meta.get('id', str(uuid.uuid5(uuid.NAMESPACE_URL, 'lasernotes/' + path.name)))
+        ident = meta.get('id') or str(uuid.uuid5(uuid.NAMESPACE_URL, prefix + path.name))
         require(ident not in notes, 409, 'Duplicate note ID in vault')
         note = dict(id=ident, title=title, body=body, color=meta.get('color', 'paper'),
                     state=meta.get('state', 'active'), pinned=meta.get('pinned', False),
                     rev=digest(raw), updated=int(path.stat().st_mtime * 1000))
+        if not meta:
+            note['_unmarked'] = True
         notes[ident] = (path, note)
     return notes
 
 
-def save(obj):
-    ident = obj.get('id')
-    require(isinstance(ident, str) and re.fullmatch(UID, ident), 400, 'Invalid note ID')
-    entry = files().get(ident)
+def save(obj, owner, entry):
+    ident = obj['id']
     revision = entry[1]['rev'] if entry else ''
     require(revision == obj.get('rev'), 409, 'Another editor changed this note')
     title, body = obj.get('title'), obj.get('body')
@@ -118,7 +124,7 @@ def save(obj):
     meta = {k: obj[k] for k in ('id', 'color', 'state', 'pinned')}
     raw = ('# ' + title + '\n\n' + body + MARK + json.dumps(meta) + ' -->\n').encode()
     stem = re.sub(r'[^\w -]+', '', title).strip()[:50] or 'Note'
-    path = entry[0] if entry else VAULT / (stem + ' ' + ident + '.md')
+    path = entry[0] if entry else Path(USERS[owner]['vault']) / (stem + ' ' + ident + '.md')
     require(not path.is_symlink() and (entry or not path.exists()), 409, 'Filename already in use')
     atomic(path, raw, expected=revision)
     return dict(meta, title=title, body=body, rev=digest(raw), updated=int(path.stat().st_mtime * 1000))
@@ -140,6 +146,126 @@ def cover_photo(folder):
         return marker.read_text() or None
     # Existing attachments have no marker. Use a stable cover until it is changed.
     return min((p.name for p in folder.glob('*') if re.fullmatch(PHOTO, p.name)), default=None)
+
+
+def user_data(user):
+    return DATA if user == OWNER else DATA / 'users' / user
+
+
+def sharing(user):
+    path = user_data(user) / 'shares.json'
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def set_collaborators(owner, ident, collaborators):
+    grants = sharing(owner)
+    if collaborators:
+        grants[ident] = sorted(collaborators)
+    else:
+        grants.pop(ident, None)
+    folder = user_data(owner)
+    folder.mkdir(parents=True, exist_ok=True)
+    atomic(folder / 'shares.json', json.dumps(grants).encode())
+
+
+def visible(user):
+    # Never use ownership or sharing fields supplied by a client or Markdown file.
+    # Permissions live outside all synced vaults.
+    result = {}
+    for owner in USERS:
+        grants = sharing(owner)
+        if user != owner and not any(user in group for group in grants.values()):
+            continue
+        for ident, entry in files(owner).items():
+            note = entry[1]
+            # Plain Markdown can reuse a filename after deletion. Its derived
+            # ID alone is never proof that this is the previously shared file.
+            collaborators = [] if note.get('_unmarked') else grants.get(ident, [])
+            if owner != user and (user not in collaborators or note['state'] != 'active'):
+                continue
+            require(ident not in result, 409, 'Duplicate note ID')
+            result[ident] = (owner, entry, collaborators)
+    return result
+
+
+def describe(user, owner, note, collaborators):
+    public = {k: v for k, v in note.items() if k != '_unmarked'}
+    return dict(public, mine=user == owner, ownerName=USERS[owner]['name'],
+                sharedWith=collaborators if user == owner else [],
+                cover=cover_photo(user_data(owner) / 'photos' / note['id']))
+
+
+def save_for(user, obj):
+    ident = obj.get('id')
+    require(isinstance(ident, str) and re.fullmatch(UID, ident), 400, 'Invalid note ID')
+    found = visible(user).get(ident)
+    if found:
+        owner, entry, collaborators = found
+        require(user == owner or obj.get('state') == 'active', 403, 'Only the owner can move this note')
+    else:
+        # A removed share or an offline save must never be turned into a new note.
+        require(obj.get('rev') == '' and all(ident not in files(other) for other in USERS if other != user),
+                404, 'Note unavailable')
+        owner, entry, collaborators = user, None, []
+    if (entry is None or entry[1].get('_unmarked')) and ident in sharing(owner):
+        set_collaborators(owner, ident, [])
+    note = save(obj, owner, entry)
+    if note['state'] != 'active' and collaborators:
+        set_collaborators(owner, ident, [])
+        collaborators = []
+    return describe(user, owner, note, collaborators)
+
+
+def change_share(user, ident, obj):
+    found = visible(user).get(ident)
+    require(found, 404, 'Note unavailable')
+    owner, entry, collaborators = found
+    note = entry[1]
+    require(user == owner, 403, 'Only the owner can share this note')
+    other, enabled = obj.get('user'), obj.get('enabled')
+    require(isinstance(other, str) and other in USERS and other != user and type(enabled) is bool,
+            400, 'Choose another user')
+    require(not enabled or note['state'] == 'active', 409, 'Restore the note first')
+    updated = set(collaborators)
+    if enabled:
+        if note.get('_unmarked'):
+            set_collaborators(owner, ident, [])
+            note = save(note, owner, entry)
+        updated.add(other)
+    else:
+        updated.discard(other)
+    set_collaborators(owner, ident, updated)
+    return describe(user, owner, note, sorted(updated))
+
+
+def photo_request(user, ident, photo, cover_only, obj):
+    found = visible(user).get(ident)
+    require(found, 404, 'Note unavailable')
+    owner = found[0]
+    folder = user_data(owner) / 'photos' / ident
+    if obj is None:
+        cover = cover_photo(folder)
+        if photo:
+            require(owner == user or cover == photo, 404, 'Photo missing')
+            f = folder / photo
+            require(f.is_file() and not f.is_symlink(), 404, 'Photo missing')
+            raw = f.read_bytes()
+            return raw, mime(raw)
+        if cover_only or owner != user:
+            return ([cover] if cover else []), 'application/json'
+        return sorted(p.name for p in folder.glob('*') if re.fullmatch(PHOTO, p.name)), 'application/json'
+    if obj.get('removeCover') is True:
+        folder.mkdir(parents=True, exist_ok=True)
+        atomic(folder / 'cover', b'')
+        return {}, 'application/json'
+    raw = base64.b64decode(obj['data'], validate=True)
+    require(len(raw) <= MAX_PHOTO, 413, 'Photo exceeds 6 MiB')
+    mime(raw)
+    folder.mkdir(parents=True, exist_ok=True)
+    hash_id = digest(raw)
+    atomic(folder / hash_id, raw)
+    atomic(folder / 'cover', hash_id.encode())
+    return {'id': hash_id}, 'application/json'
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -175,7 +301,11 @@ class Handler(BaseHTTPRequestHandler):
             name, kind = assets[path]
             return self.reply(200, (ROOT / 'web' / name).read_bytes(), kind)
         auth = self.headers.get('Authorization', '')
-        bearer = auth.startswith('Bearer ') and hmac.compare_digest(digest(auth[7:].encode()), TOKEN_HASH)
+        bearer = None
+        if auth.startswith('Bearer '):
+            token = digest(auth[7:].encode())
+            bearer = next((user for user, item in USERS.items()
+                           if hmac.compare_digest(token, item['key_hash'])), None)
         jar = SimpleCookie()
         jar.load(self.headers.get('Cookie', ''))
         sid = jar['__Host-laser'].value if '__Host-laser' in jar else ''
@@ -190,32 +320,39 @@ class Handler(BaseHTTPRequestHandler):
             if not bearer:
                 FAILURES.append(now)
                 raise Error(401, 'Incorrect pairing key')
-            for key in list(SESSIONS):
-                if SESSIONS.get(key, 0) < now:
+            for key, (_, expiry) in list(SESSIONS.items()):
+                if expiry < now:
                     SESSIONS.pop(key, None)
             sid = secrets.token_urlsafe(32)
-            SESSIONS[sid] = now + 7 * 86400
+            SESSIONS[sid] = (bearer, now + 7 * 86400)
             return self.reply(200, {}, cookie='__Host-laser=' + sid + '; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=604800')
-        require(bearer or SESSIONS.get(sid, 0) > time.monotonic(), 401, 'Pair this device')
+        session, expiry = SESSIONS.get(sid, (None, 0))
+        user = bearer if auth else (session if expiry > time.monotonic() else None)
+        require(user in USERS, 401, 'Pair this device')
+        require(self.headers.get('X-Laser-User', user) == user, 401, 'Account changed')
+        if not post and path == '/api/users':
+            return self.reply(200, dict(me=user, users=[dict(id=uid, name=item['name'])
+                                                       for uid, item in USERS.items()]))
         if post and path == '/api/check-updates':
             require(self.headers.get('Origin') == ORIGIN, 403, 'Untrusted request origin')
-            require(SESSIONS.get(sid, 0) > time.monotonic(), 401, 'Pair this browser')
+            require(session == user and expiry > time.monotonic(), 401, 'Pair this browser')
+            require(user == OWNER, 403, 'Only the server owner can deploy updates')
             require(os.getenv('LASER_AUTO_DEPLOY') == '1', 503,
-                    'Automatic deployment is disabled on the Mac mini')
+                    'Automatic deployment is disabled on the server')
             try:
                 subprocess.run(['/bin/launchctl', 'kickstart',
                                 f'gui/{os.getuid()}/dev.lasernotes.deploy'],
                                check=True, timeout=5, capture_output=True)
             except (OSError, subprocess.SubprocessError):
-                raise Error(503, 'Could not start an update check on the Mac mini')
+                raise Error(503, 'Could not start an update check on the server')
             return self.reply(202, {})
         if post and path == '/api/logout':
             SESSIONS.pop(sid, None)
             return self.reply(200, {}, cookie='__Host-laser=; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=0')
         if not post and path == '/api/notes':
             with STORE_LOCK:
-                notes = [dict(n, cover=cover_photo(DATA / 'photos' / n['id']))
-                         for _, n in files().values()]
+                notes = [describe(user, owner, note, collaborators)
+                         for owner, (_, note), collaborators in visible(user).values()]
             return self.reply(200, notes)
         if not post and path == '/api/android/LaserNotes.apk':
             try:
@@ -227,40 +364,27 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, raw, 'application/vnd.android.package-archive',
                               attachment='LaserNotes.apk')
         match = re.fullmatch(r'/api/photos/(' + UID + r')(?:/(' + PHOTO + r'))?', path)
-        if match:
-            ident, photo = match.groups()
-            require(ident in files(), 404, 'Note missing')
-            folder = DATA / 'photos' / ident
-            if not post:
-                if not photo:
-                    if urlsplit(self.path).query == "cover=1":
-                        cover = cover_photo(folder)
-                        return self.reply(200, [cover] if cover else [])
-                    return self.reply(200, sorted(p.name for p in folder.glob('*') if re.fullmatch(PHOTO, p.name)))
-                f = folder / photo
-                require(f.is_file(), 404, 'Photo missing')
-                raw = f.read_bytes()
-                return self.reply(200, raw, mime(raw))
-        require(post and (path == '/api/notes' or (match and not match.group(2))), 404, 'Unknown endpoint')
-        length = int(self.headers.get('Content-Length', '0'))
-        require(0 < length <= (MAX_PHOTO * 4 // 3 + 100 if match else LIMIT * 6 + 4096), 413, 'Request too large')
-        obj = json.loads(self.rfile.read(length))
-        require(isinstance(obj, dict), 400, 'Expected an object')
-        if match:
-            if obj.get('removeCover') is True:
-                folder.mkdir(parents=True, exist_ok=True)
-                atomic(folder / 'cover', b'')
-                return self.reply(200, {})
-            raw = base64.b64decode(obj['data'], validate=True)
-            require(len(raw) <= MAX_PHOTO, 413, 'Photo exceeds 6 MiB')
-            mime(raw)
-            folder.mkdir(parents=True, exist_ok=True)
-            atomic(folder / digest(raw), raw)
-            atomic(folder / 'cover', digest(raw).encode())
-            return self.reply(200, {'id': digest(raw)})
+        share = re.fullmatch(r'/api/shares/(' + UID + r')', path)
+        obj = None
+        if post:
+            require(path == '/api/notes' or share or (match and not match.group(2)), 404, 'Unknown endpoint')
+            length = int(self.headers.get('Content-Length', '0'))
+            limit = MAX_PHOTO * 4 // 3 + 100 if match else LIMIT * 6 + 4096
+            require(0 < length <= limit, 413, 'Request too large')
+            obj = json.loads(self.rfile.read(length))
+            require(isinstance(obj, dict), 400, 'Expected an object')
+        # Authorize using current grants under the same lock as the actual operation.
         with STORE_LOCK:
-            note = save(obj)
-        self.reply(200, note)
+            kind = 'application/json'
+            if match:
+                result, kind = photo_request(user, *match.groups(), urlsplit(self.path).query == 'cover=1', obj)
+            elif post and share:
+                result = change_share(user, share.group(1), obj)
+            elif post:
+                result = save_for(user, obj)
+            else:
+                raise Error(404, 'Unknown endpoint')
+        self.reply(200, result, kind)
 
     def handle_request(self, post):
         try:
@@ -289,32 +413,17 @@ class Server(ThreadingHTTPServer):
 if __name__ == '__main__':
     os.umask(0o077)
     p = argparse.ArgumentParser()
-    p.add_argument('action', choices=['setup', 'serve', 'rotate-key'])
+    p.add_argument('action', choices=['setup', 'serve', 'add-user', 'set-name', 'rotate-key'])
     p.add_argument('--vault', type=Path, help='Existing vault root')
     p.add_argument('--origin', help='Exact HTTPS origin seen by the browser')
     p.add_argument('--port', type=int, default=8731)
+    p.add_argument('--user', default=OWNER, help='Account ID (defaults to owner)')
+    p.add_argument('--name', help='Display name shown to other users')
     a = p.parse_args()
-    config = DATA / 'config.json'
-    if a.action == 'setup':
-        if config.exists() or not a.vault or not a.vault.is_dir() or not a.origin:
-            p.error('Provide an existing vault and an HTTPS origin for first-time setup')
-        origin = urlsplit(a.origin)
-        if origin.scheme != 'https' or not origin.hostname or origin.username or origin.password or a.origin != 'https://' + origin.netloc:
-            p.error('Use an HTTPS origin with no path or trailing slash')
-        folder = a.vault.resolve() / 'LaserNotes'
-        if folder.is_symlink():
-            p.error('Choose a real vault folder')
-        folder.mkdir(exist_ok=True)
-        DATA.mkdir(parents=True, exist_ok=True)
-        config_data = dict(vault=str(folder), origin=a.origin)
-    else:
-        config_data = json.loads(config.read_text())
-    if a.action != 'serve':
-        key = secrets.token_urlsafe(32)
-        atomic(config, json.dumps(dict(config_data, key_hash=digest(key.encode()))).encode())
-        print('Pairing key (store in your password manager):', key)
-    else:
-        VAULT, ORIGIN, TOKEN_HASH = Path(config_data['vault']), config_data['origin'], config_data['key_hash']
-        if not VAULT.is_dir():
+    config = configure(p, a, DATA, atomic)
+    if a.action == 'serve':
+        USERS = accounts(config)
+        ORIGIN = config['origin']
+        if not all(Path(item['vault']).is_dir() for item in USERS.values()):
             p.error('Vault folder unavailable')
         Server(('127.0.0.1', a.port), Handler).serve_forever()

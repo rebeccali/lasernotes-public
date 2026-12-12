@@ -24,10 +24,13 @@ class Notebook(unittest.TestCase):
         root = Path(self.tmp.name)
         laser.DATA = root / 'data'
         laser.DATA.mkdir()
-        laser.VAULT = root / 'vault'
-        laser.VAULT.mkdir()
+        self.vault = root / 'vault'
+        self.vault.mkdir()
         self.token = uuid.uuid4().hex
-        laser.TOKEN_HASH = laser.digest(self.token.encode())
+        laser.USERS = {'owner': dict(name='Owner', vault=str(self.vault),
+                                     key_hash=laser.digest(self.token.encode()))}
+        laser.SESSIONS.clear()
+        laser.FAILURES.clear()
         laser.ORIGIN = 'https://mini.test'
         self.s = laser.Server(('127.0.0.1', 0), laser.Handler)
         threading.Thread(target=self.s.serve_forever, daemon=True).start()
@@ -110,7 +113,7 @@ class Notebook(unittest.TestCase):
 
     def test_obsidian_rename_conflict_and_trash(self):
         _, old, _ = self.request('/api/notes', self.note)
-        f, = laser.VAULT.glob('*.md')
+        f, = self.vault.glob('*.md')
         renamed = f.rename(f.with_name('Pantry.md'))
         renamed.write_text(renamed.read_text().replace('1 cup', '2 cups'))
         current, = self.request('/api/notes')[1]
@@ -143,8 +146,8 @@ class Notebook(unittest.TestCase):
         self.assertEqual(self.request(path + '/' + key)[1], png)
         self.assertEqual(401, self.request(path + '/' + key, auth=False)[0])
         self.assertEqual(415, self.request(path, {'data': 'PHN2Zz4='})[0])
-        self.assertEqual(len(list(laser.VAULT.iterdir())), 1)
-        (laser.VAULT / 'alias.md').symlink_to(Path(__file__))
+        self.assertEqual(len(list(self.vault.iterdir())), 1)
+        (self.vault / 'alias.md').symlink_to(Path(__file__))
         self.assertEqual(len(self.request('/api/notes')[1]), 1)
         self.assertEqual(400, self.request('/api/notes', dict(self.note, id='../escape'))[0])
 
@@ -170,11 +173,142 @@ class Notebook(unittest.TestCase):
         self.assertEqual([], self.request(path + "?cover=1")[1])
         self.assertEqual(original, self.request(path + '/' + key)[1])
 
+    def add_second(self):
+        other = laser.DATA / 'users/second/vault'
+        other.mkdir(parents=True)
+        key = uuid.uuid4().hex
+        laser.USERS['second'] = dict(vault=str(other), name='Second', key_hash=laser.digest(key.encode()))
+        self.second = {'Authorization': 'Bearer ' + key}
+        return other
+
+    def test_directory_sessions_and_account_boundary(self):
+        self.add_second()
+        self.assertEqual(401, self.request('/api/users', auth=False)[0])
+        directory = self.request('/api/users', headers=self.second)[1]
+        self.assertEqual(directory, {'me': 'second', 'users': [{'id': 'owner', 'name': 'Owner'},
+                                                               {'id': 'second', 'name': 'Second'}]})
+        self.request('/api/notes', self.note)
+        for headers, expected in [({}, 1), (self.second, 0)]:
+            code, _, cookie = self.request('/api/login', {}, headers={**headers, 'Origin': laser.ORIGIN})
+            self.assertEqual(200, code)
+            session = {'Cookie': cookie.split(';')[0], 'Origin': laser.ORIGIN}
+            self.assertEqual(expected, len(self.request('/api/notes', auth=False, headers=session)[1]))
+        self.assertEqual(403, self.request('/api/check-updates', {}, False, session)[0])
+        self.assertEqual(401, self.request('/api/notes', self.note, False, {**session, 'X-Laser-User': 'owner'})[0])
+        self.assertEqual(401, self.request('/api/users', headers={**session, 'Authorization': 'Bearer bad'})[0])
+
+    def test_collaboration_and_revocation(self):
+        other = self.add_second()
+        original = self.request('/api/notes', dict(self.note, sharedWith=['second']))[1]
+        share = '/api/shares/' + original['id']
+        def guest(url, data=None):
+            return self.request(url, data, headers=self.second)[:2]
+        self.assertEqual([], guest('/api/notes')[1])
+        self.assertEqual(404, guest('/api/notes', original)[0])
+        self.assertEqual(404, guest('/api/notes', self.note)[0])
+        self.assertEqual(404, guest(share, {'user': 'owner', 'enabled': True})[0])
+        for user in ['owner', 'unknown']:
+            self.assertEqual(400, self.request(share, dict(user=user, enabled=True))[0])
+        granted = self.request(share, dict(user='second', enabled=True))[1]
+        self.assertEqual(['second'], granted['sharedWith'])
+        visible, = guest('/api/notes')[1]
+        self.assertFalse(visible['mine'])
+        self.assertEqual('Owner', visible['ownerName'])
+        for state in ('archived', 'trash'):
+            self.assertEqual(403, guest('/api/notes', dict(visible, mine=True, state=state))[0])
+        self.assertEqual(403, guest(share, dict(user='owner', enabled=True))[0])
+        status, edited = guest('/api/notes', dict(visible, body='Edited together', mine=True))
+        self.assertEqual(200, status)
+        self.assertFalse(edited['mine'])
+        self.assertEqual(409, self.request('/api/notes', original)[0])
+        self.assertEqual('Edited together', self.request('/api/notes')[1][0]['body'])
+        self.assertEqual([], list(other.glob('*.md')))
+        self.assertEqual(1, len(list(self.vault.glob('*.md'))))
+        self.request(share, dict(user='second', enabled=False))
+        self.assertEqual([], guest('/api/notes')[1])
+        self.assertEqual(404, guest('/api/notes', edited)[0])
+        self.assertEqual([], list(other.glob('*.md')))
+
+    def test_owner_can_share_in_reverse_and_moving_ends_sharing(self):
+        self.add_second()
+        path = '/api/shares/' + self.note['id']
+        note = self.request('/api/notes', self.note, headers=self.second)[1]
+        self.assertEqual([], self.request('/api/notes')[1])
+        for state in ['archived', 'trash']:
+            self.request(path, dict(user='owner', enabled=True), headers=self.second)
+            self.assertEqual('Second', self.request('/api/notes')[1][0]['ownerName'])
+            note = self.request('/api/notes', dict(note, state=state), headers=self.second)[1]
+            self.assertEqual([], self.request('/api/notes')[1])
+            note = self.request('/api/notes', dict(note, state='active'), headers=self.second)[1]
+            self.assertEqual([], self.request('/api/notes')[1])
+
+    def test_plain_markdown_filename_reuse_does_not_renew_sharing(self):
+        other = self.add_second()
+        path = self.vault / 'List.md'
+        path.write_text('First')
+        (other / path.name).write_text('Separate')
+        note, = self.request('/api/notes')[1]
+        share = '/api/shares/' + note['id']
+        self.assertEqual(200, self.request(share, dict(user='second', enabled=True))[0])
+        self.assertEqual(2, len(self.request('/api/notes', headers=self.second)[1]))
+        path.write_text('Private replacement')
+        remaining, = self.request('/api/notes', headers=self.second)[1]
+        self.assertEqual('Separate', remaining['body'])
+        private, = self.request('/api/notes')[1]
+        self.assertEqual([], private['sharedWith'])
+        self.assertEqual(200, self.request('/api/notes', private)[0])
+        self.assertEqual([remaining], self.request('/api/notes', headers=self.second)[1])
+
+    def test_photo_access_follows_current_share_only(self):
+        self.add_second()
+        self.request('/api/notes', self.note)
+        path = '/api/photos/' + self.note['id']
+        share = '/api/shares/' + self.note['id']
+        photo = dict(data=base64.b64encode(b'\xff\xd8\xffphoto').decode())
+        old = self.request(path, photo)[1]['id']
+        photo['data'] = base64.b64encode(b'\xff\xd8\xffnew').decode()
+        current = self.request(path, photo)[1]['id']
+        def denied():
+            for url, payload in [(path, None), (path + '/' + current, None), (path, photo),
+                                 (path, {'removeCover': True})]:
+                self.assertEqual(404, self.request(url, payload, headers=self.second)[0])
+        denied()
+        self.request(share, dict(user='second', enabled=True))
+        self.assertEqual([current], self.request(path, headers=self.second)[1])
+        self.assertEqual(200, self.request(path + '/' + current, headers=self.second)[0])
+        self.assertEqual(404, self.request(path + '/' + old, headers=self.second)[0])
+        self.assertEqual(200, self.request(path, photo, headers=self.second)[0])
+        self.request(share, dict(user='second', enabled=False))
+        denied()
+
+    def test_legacy_config_add_user_rotate_and_separate_backups(self):
+        config = laser.DATA / 'config.json'
+        primary = laser.USERS['owner']
+        config.write_text(json.dumps(dict(vault=primary['vault'], key_hash=primary['key_hash'], origin=laser.ORIGIN)))
+        env = {**os.environ, 'LASER_DATA': str(laser.DATA)}
+        def cli(*args):
+            return subprocess.run([sys.executable, str(ROOT / 'server/laser.py'), *args],
+                                  env=env, capture_output=True)
+        self.assertNotEqual(0, cli('add-user', '--user', '../outside').returncode)
+        self.assertEqual(0, cli('add-user', '--user', 'second', '--name', 'Second').returncode)
+        self.assertNotEqual(0, cli('add-user', '--user', 'second').returncode)
+        users = laser.accounts(json.loads(config.read_text()))
+        self.assertEqual(primary, users['owner'])
+        self.assertEqual(0, cli('rotate-key', '--user', 'second').returncode)
+        changed = laser.accounts(json.loads(config.read_text()))
+        self.assertEqual(primary, changed['owner'])
+        self.assertNotEqual(users['second']['key_hash'], changed['second']['key_hash'])
+        for user, item in users.items():
+            (Path(item['vault']) / 'note.md').write_text(user)
+        subprocess.run([sys.executable, str(ROOT / 'scripts/backup.py')], env=env, check=True, capture_output=True)
+        for user in users:
+            self.assertEqual(user, (laser.user_data(user) / 'markdown-backup/notes/note.md').read_text())
+
     def test_git_snapshot_and_push(self):
         self.request('/api/notes', self.note)
-        (laser.DATA / 'config.json').write_text(json.dumps(dict(vault=str(laser.VAULT))))
-        (laser.VAULT / 'photo.png').write_bytes(b'photo')
-        (laser.VAULT / '.secret.md').write_text('private')
+        (laser.DATA / 'config.json').write_text(json.dumps(dict(vault=str(self.vault))))
+        (self.vault / 'photo.png').write_bytes(b'photo')
+        (self.vault / '.secret.md').write_text('private')
         env = {**os.environ, 'LASER_DATA': str(laser.DATA)}
         repo = laser.DATA / 'markdown-backup'
         bare = Path(self.tmp.name) / 'remote.git'

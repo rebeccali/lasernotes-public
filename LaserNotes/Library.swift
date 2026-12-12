@@ -27,15 +27,48 @@ final class Library: ObservableObject {
 
     func connect(address: String, key: String) async throws {
         guard !busy else { throw NotebookError.unavailable }
-        let next = try Pairing(address: address, token: key)
+        var next = try Pairing(address: address, token: key)
         if let pairing, pairing.origin != next.origin { throw NotebookError.invalid }
         busy = true
         defer { busy = false }
+        do {
+            let directory = try await API(pairing: next).directory()
+            next.account = directory.me
+        } catch NotebookError.legacyServer {
+            next.account = "owner"
+        }
         let incoming = try await API(pairing: next).notes()
         for note in incoming { try note.validate() }
         try next.save()
         pairing = next
         schedule()
+    }
+
+    func people(for id: String) async throws -> [ServerUser] {
+        guard let pairing else { throw NotebookError.unauthorized }
+        let directory = try await API(pairing: pairing).directory()
+        while busy { try await Task.sleep(for: .milliseconds(100)) }
+        await sync()
+        guard let note = book.notes[id], note.isOwner, !note.rev.isEmpty, note.state == "active"
+        else { throw NotebookError.unavailable }
+        return directory.others
+    }
+
+    func share(_ id: String, with user: String, enabled: Bool) async throws {
+        guard let pairing, !busy else { throw NotebookError.unavailable }
+        if enabled && (book.dirty.contains(id) || book.uploads[id] != nil) {
+            throw NotebookError.unavailable
+        }
+        busy = true
+        defer {
+            busy = false
+            if again { again = false; schedule() }
+        }
+        let saved = try await API(pairing: pairing).share(id: id, user: user, enabled: enabled)
+        // Sharing must not replace an unsent edit or advance its base revision.
+        book = try Store.shared().transaction { disk in
+            disk.notes[id]?.sharedWith = saved.sharedWith
+        }
     }
 
     func create(list: Bool) {

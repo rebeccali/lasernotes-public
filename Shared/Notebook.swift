@@ -10,6 +10,16 @@ struct Note: Codable, Identifiable, Equatable {
     var rev = ""
     var updated: Int64 = 0
     var cover: String?
+    // Optional so existing caches and single-user servers keep working.
+    var mine: Bool?
+    var ownerName: String?
+    var sharedWith: [String]?
+
+    var isOwner: Bool { mine != false }
+    var sharingLabel: String? {
+        if !isOwner { return "Shared by " + (ownerName ?? "another user") }
+        return sharedWith?.isEmpty == false ? "Shared" : nil
+    }
 
     var name: String { title.isEmpty ? "Untitled" : title }
 
@@ -34,7 +44,7 @@ struct Note: Codable, Identifiable, Equatable {
         if title != base?.title { merged.title = title }
         if body != base?.body { merged.body = body }
         if color != base?.color { merged.color = color }
-        if state != base?.state { merged.state = state }
+        if latest.isOwner && state != base?.state { merged.state = state }
         if pinned != base?.pinned { merged.pinned = pinned }
         merged.updated = updated
         return merged
@@ -42,7 +52,7 @@ struct Note: Codable, Identifiable, Equatable {
 }
 
 enum NotebookError: Error {
-    case invalid, unavailable, tooLong, stale, unauthorized
+    case invalid, unavailable, tooLong, stale, unauthorized, wrongAccount, legacyServer
 }
 
 struct Notebook: Codable, Equatable {
@@ -109,6 +119,9 @@ struct Notebook: Codable, Equatable {
         guard result.id == sent.id, result.sameContent(as: sent),
               var current = notes[sent.id], current.rev == sent.rev else { throw NotebookError.invalid }
         current.rev = result.rev
+        current.mine = result.mine
+        current.ownerName = result.ownerName
+        current.sharedWith = result.sharedWith
         if current.sameContent(as: sent) {
             dirty.remove(sent.id)
             current.updated = result.updated

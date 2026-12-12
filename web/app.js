@@ -2,6 +2,7 @@ import {saveNote} from './save.mjs';
 
 const $ = id => document.getElementById(id);
 const colors = ['paper', 'sage', 'apricot', 'sky', 'lilac', 'rose', 'butter'];
+let directory = null;
 let notes = [], view = 'active', editing = null, saving = false;
 const el = (name, value) =>
     Object.assign(document.createElement(name), {textContent: value ?? ''});
@@ -9,7 +10,8 @@ const status = text => {
   ($('editor').open ? $('editMsg') : $('msg')).textContent = text;
 };
 async function api(path, data, headers = {}) {
-  const res = await fetch('/api/' + path, data === undefined ? {} : {
+  if (directory) headers['X-Laser-User'] = directory.me;
+  const res = await fetch('/api/' + path, data === undefined ? {headers} : {
     method: 'POST',
     headers: {'Content-Type': 'application/json', ...headers},
     body: JSON.stringify(data)
@@ -20,12 +22,24 @@ async function api(path, data, headers = {}) {
   return result;
 }
 function screen(paired) {
+  if (!paired) {
+    directory = null;
+    notes = [];
+    $('cards').replaceChildren();
+    $('accountName').textContent = '';
+  }
   $('pair').hidden = paired;
   $('home').hidden = $('notebookTools').hidden = $('accountTools').hidden = !paired;
 }
 async function refresh() {
   try {
-    notes = await api('notes');
+    const account = await api('users');
+    directory = account;
+    const latest = await api('notes');
+    if (directory !== account) return;
+    notes = latest;
+    $('accountName').textContent = account.users.find(person => person.id === account.me).name;
+    $('checkUpdates').hidden = account.me !== 'owner';
     screen(true);
     if (!editing) draw();
   } catch (e) {
@@ -123,6 +137,8 @@ function draw() {
     const card = el('article');
     card.className = 'card ' + (colors.includes(n.color) ? n.color : 'paper');
     if (n.cover) card.append(coverImage(photoUrl(n), true));
+    if (!n.mine) card.append(el('small', 'Shared by ' + n.ownerName));
+    else if (n.sharedWith.length) card.append(el('small', 'Shared'));
     if (n.pinned) card.append(el('small', '◆  Pinned'));
     const h = el('h3'), open = el('button', n.title || 'Untitled');
     open.onclick = e => {
@@ -593,6 +609,38 @@ $('edit').addEventListener('paste', e => {
   e.stopPropagation();
   selectPhoto(image);
 }, true);
+function showPeople(note) {
+  $('state').hidden = note.mine === false;
+  $('sharing').hidden = note.mine === false || note.state !== 'active';
+  const list = $('people');
+  list.replaceChildren();
+  if ($('sharing').hidden) return;
+  for (const user of directory.users) {
+    if (user.id === directory.me) continue;
+    const label = el('label'), box = el('input');
+    box.type = 'checkbox';
+    box.value = user.id;
+    box.checked = note.sharedWith?.includes(user.id) ?? false;
+    box.defaultChecked = box.checked;
+    label.append(box, ' ' + user.name);
+    list.append(label);
+  }
+  if (!list.childElementCount) list.append('No other users on this server yet.');
+}
+
+function shareChanges() {
+  return [...$('people').querySelectorAll('input')].filter(box => box.defaultChecked !== box.checked);
+}
+
+async function applySharing(enabled) {
+  for (const box of shareChanges()) {
+    if (box.checked !== enabled) continue;
+    const updated = await api('shares/' + editing.id, {user: box.value, enabled});
+    editing.sharedWith = updated.sharedWith;
+    box.defaultChecked = enabled;
+  }
+}
+
 function edit(n = {
   id: crypto.randomUUID(),
   rev: '',
@@ -604,6 +652,7 @@ function edit(n = {
 }, card = null) {
   if (editing && !dismiss()) return false;
   editing = n;
+  showPeople(n);
   for (const k of ['title', 'color', 'state']) $(k).value = n[k];
   pickColor(n.color);
   $('scaler').hidden = true;
@@ -643,7 +692,7 @@ function closeEditor() {
 }
 function dismiss() {
   if (saving) return;
-  const changed = ['title', 'color', 'state'].some(
+  const changed = shareChanges().length || ['title', 'color', 'state'].some(
                       k => $(k).value !== editing[k]) || bodyText() !== editing.body ||
       $('pinned').checked !== editing.pinned || pendingPhoto !== undefined;
   if (changed && !confirm('Discard unsaved changes?')) return false;
@@ -666,6 +715,9 @@ $('edit').onsubmit = async e => {
     for (const k of ['title', 'color', 'state']) n[k] = $(k).value;
     n.body = bodyText();
     n.pinned = $('pinned').checked;
+    // Remove access before sending edits. Only grant new access once all
+    // changes, including replacement photos, are on the server.
+    await applySharing(false);
     const saved = await saveNote(api, editing, n);
     if (!saved) {
       closeEditor();
@@ -685,6 +737,7 @@ $('edit').onsubmit = async e => {
     } else if (f === null) {
       await api('photos/' + editing.id, {removeCover: true});
     }
+    if (editing.state === 'active') await applySharing(true);
     closeEditor();
     await refresh();
   } catch (err) {

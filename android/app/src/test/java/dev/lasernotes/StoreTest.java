@@ -22,6 +22,18 @@ public class StoreTest {
     assertEquals("- [x] Bread", local.getString("body"));
   }
 
+  @Test public void sharingChangesDoNotNeedANewTextRevision() throws Exception {
+    JSONObject local = Store.fresh(false).put("body", "Offline edit").put("state", "trash");
+    JSONObject remote = Store.parse(local.toString()).put("state", "active").put("mine", false)
+        .put("ownerName", "Second").put("body", "Server");
+    assertFalse(Store.sameSharing(local, remote));
+    Store.rebase(local, remote);
+    assertTrue(Store.sameSharing(local, remote));
+    assertEquals("active", local.getString("state"));
+    assertEquals("Offline edit", local.getString("body"));
+    assertFalse(local.getBoolean("mine"));
+  }
+
   @Test public void pendingLegacyEditKeepsItsIdAndContent() throws Exception {
     JSONObject local = Store.fresh(false).put("title", "Offline");
     JSONObject remote = Store.parse(local.toString()).put("rev", "2").put("title", "Online");
