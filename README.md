@@ -2,6 +2,13 @@
 
 LaserNotes is a self-hosted Google Keep replacement for Android, iPhone, and the web. Write notes and checklists, share individual notes, and sync everything to your own Markdown vault. The Android and iPhone apps also work offline.
 
+## Architecture
+
+- **iPhone** uses Swift and SwiftUI, with a WidgetKit home screen widget. [iOS source](LaserNotes/)
+- **Android** uses Java and native Android views, with a home screen widget. [Android source](android/)
+- **Web** uses plain HTML, CSS, and JavaScript served directly by the backend. [Web source](web/)
+- **Server** uses Python’s standard library. It provides one JSON API for all three clients and stores notes as Markdown files in local vaults. It listens on localhost, and the self-hosted setup uses Tailscale Serve to provide HTTPS access over a private network. [Server source](server/)
+
 <p align="center">
   <a href="docs/screenshots/web.png"><img src="docs/screenshots/web.png" width="74%" alt="LaserNotes in a browser with notes and checklists arranged in four columns"></a>
   <a href="docs/screenshots/iphone.png"><img src="docs/screenshots/iphone.png" width="23%" alt="The same notebook in the iPhone app with pinned notes first"></a>
