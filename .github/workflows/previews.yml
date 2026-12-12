@@ -1,0 +1,43 @@
+name: Capture README previews
+on:
+  push:
+    branches: [codex/responsive-notebook]
+    paths: [.github/workflows/previews.yml]
+permissions:
+  contents: read
+jobs:
+  iphone:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Capture the notebook in a fresh simulator
+        run: |
+          device=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; print(next(d["udid"] for devices in reversed(list(json.load(sys.stdin)["devices"].values())) for d in devices if d["name"].startswith("iPhone") and "Pro" in d["name"]))')
+          xcrun simctl boot "$device"
+          xcodebuild build -quiet -project LaserNotes.xcodeproj -scheme LaserNotes -destination "platform=iOS Simulator,id=$device" -derivedDataPath build/preview CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY=-
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" build/preview/Build/Products/Debug-iphonesimulator/LaserNotes.app
+          group=$(xcrun simctl get_app_container "$device" org.gbre.lasernotes group.org.gbre.lasernotes)
+          python3 - "$group" <<'PY'
+          import sys,json,pathlib,uuid
+          path = pathlib.Path(sys.argv[1])/'Notebook'
+          path.mkdir(exist_ok=True)
+          notes = {}
+          for i,(title,color,body,pinned) in enumerate(json.load(open('.github/examples.json'))):
+              uid = str(uuid.uuid4())
+              notes[uid] = dict(id=uid,title=title,body=body,color=color,pinned=pinned,rev='',state='active',updated=100-i)
+          (path/'notes.json').write_text(json.dumps(dict(notes=notes,dirty=list(notes),bases={},uploads={})))
+          PY
+          xcrun simctl ui "$device" appearance light
+          xcrun simctl status_bar "$device" override --time '9:41' --batteryLevel 100
+          xcrun simctl launch "$device" org.gbre.lasernotes
+          sleep 6
+          xcrun simctl io "$device" screenshot iphone.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iphone
+          path: iphone.png
+          retention-days: 1
