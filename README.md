@@ -2,6 +2,11 @@
 
 Write notes and checklists offline and sync them with your own Markdown notebook.
 
+<p align="center">
+  <a href="docs/screenshots/web.png"><img src="docs/screenshots/web.png" width="74%" alt="LaserNotes in a browser with notes and checklists arranged in four columns"></a>
+  <a href="docs/screenshots/iphone.png"><img src="docs/screenshots/iphone.png" width="23%" alt="The same notebook in the iPhone app with pinned notes first"></a>
+</p>
+
 ## Set up your iPhone
 
 For a server using Tailscale, you’ll need LaserNotes and Tailscale on your iPhone (iOS 17 or later).
