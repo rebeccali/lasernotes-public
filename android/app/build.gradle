@@ -1,0 +1,17 @@
+plugins { id 'com.android.application' version '8.13.2' }
+android {
+    namespace 'dev.lasernotes'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'dev.lasernotes'
+        minSdk 28
+        targetSdk 35
+        versionCode 5
+        versionName '1.4'
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
+}

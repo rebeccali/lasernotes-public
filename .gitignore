@@ -1,0 +1,37 @@
+.DS_Store
+__pycache__/
+.gradle/
+build/
+local.properties
+*.keystore
+.env
+dist/
+# Developer checkouts and generated output
+/full-ios-app/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+.idea/
+*.ipa
+*.apk
+*.aab
+*.xcarchive/
+*.dSYM/
+# Local configuration, credentials and notebook data
+.env.*
+*.p8
+*.p12
+*.pem
+*.pk8
+*.key
+*.jks
+*.crt
+*.mobileprovision
+*.provisionprofile
+issuer_id
+config.json
+/local/
+/vault/
+/photos/
+/markdown-backup/
+*.log

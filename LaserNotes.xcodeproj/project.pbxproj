@@ -1,0 +1,432 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		43EAF3D643164FC60DFEE8D9 /* BodyEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 616729F175AD4042C11C4DBB /* BodyEditor.swift */; };
+		483A9526CFCBF71DD586E316 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA7032E7B701BC13B54CCBAF /* ContentView.swift */; };
+		6A5288FF4B021EE101906B88 /* Editor.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB7FF266734E8724E0CB5296 /* Editor.swift */; };
+		3049082ABC99A7BB46902171 /* LaserNotesApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4AA393744E72FECE5D6786D /* LaserNotesApp.swift */; };
+		ABEF6F3FE5D124CCF476A0B6 /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = D886F945A0DFF74E988ADA59 /* Library.swift */; };
+		382BDAC7E06B35B00EBEFA43 /* Sync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2211C15993B639EDE9473F15 /* Sync.swift */; };
+		38A5F64F792362CE432A9112 /* Markdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BF687E1302FB44357D9F841 /* Markdown.swift */; };
+		5942FC9B4A3D09FA81475804 /* Notebook.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2C617479F5A662AFB809677 /* Notebook.swift */; };
+		F600C60DF9E8B01514D8DCD2 /* Rules.swift in Sources */ = {isa = PBXBuildFile; fileRef = F950D3FCA93B23053C0200AF /* Rules.swift */; };
+		B8B140B36857E6AAB878A65F /* Solarized.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EAE6CBD573352939528CA12 /* Solarized.swift */; };
+		FA859FE71C1918D62CC8DAEB /* LaserNotesWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = B44032811ADA99471D2A35E3 /* LaserNotesWidget.swift */; };
+		A08373CCDFE2687B40BB858E /* Markdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BF687E1302FB44357D9F841 /* Markdown.swift */; };
+		CA9345D9CFF2490FC516DA98 /* Notebook.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2C617479F5A662AFB809677 /* Notebook.swift */; };
+		F0E656E85C5582451A1E9778 /* Rules.swift in Sources */ = {isa = PBXBuildFile; fileRef = F950D3FCA93B23053C0200AF /* Rules.swift */; };
+		1C35A05ED9891E332705C8AA /* Solarized.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EAE6CBD573352939528CA12 /* Solarized.swift */; };
+		117D6CC261AE17C113EE317F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 32BB636196F91ED59D7A4919 /* Assets.xcassets */; };
+		B6ADE059CD15801AB8E3709A /* LaserNotesWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 924D4B96B3AAC35614DDCEE1 /* LaserNotesWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		431387EB7262E1CFC79B125E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 1E92B28953B4968035F198FF;
+			remoteInfo = LaserNotesWidget;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		F74AC9A7EB3CCAB505DFDD61 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				B6ADE059CD15801AB8E3709A /* LaserNotesWidget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		616729F175AD4042C11C4DBB /* BodyEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BodyEditor.swift; sourceTree = "<group>"; };
+		CA7032E7B701BC13B54CCBAF /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		BB7FF266734E8724E0CB5296 /* Editor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Editor.swift; sourceTree = "<group>"; };
+		E4AA393744E72FECE5D6786D /* LaserNotesApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaserNotesApp.swift; sourceTree = "<group>"; };
+		D886F945A0DFF74E988ADA59 /* Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
+		2211C15993B639EDE9473F15 /* Sync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sync.swift; sourceTree = "<group>"; };
+		B44032811ADA99471D2A35E3 /* LaserNotesWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaserNotesWidget.swift; sourceTree = "<group>"; };
+		9BF687E1302FB44357D9F841 /* Markdown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markdown.swift; sourceTree = "<group>"; };
+		F2C617479F5A662AFB809677 /* Notebook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notebook.swift; sourceTree = "<group>"; };
+		F950D3FCA93B23053C0200AF /* Rules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Rules.swift; sourceTree = "<group>"; };
+		2EAE6CBD573352939528CA12 /* Solarized.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Solarized.swift; sourceTree = "<group>"; };
+		32BB636196F91ED59D7A4919 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		284FA214CCC78E956BB40921 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A058428A9B17D4A01661B4FF /* LaserNotes.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LaserNotes.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		924D4B96B3AAC35614DDCEE1 /* LaserNotesWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LaserNotesWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		67AF2B04584FED5CF9D2784A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BC10D7308A52C8943FD32C9D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		FAD58DE7366495DB4650CFEF = {
+			isa = PBXGroup;
+			children = (
+				28A0636017AEEB61BCDA9D56 /* LaserNotes */,
+				07BDF86CC7E7B0AF0CD28C4B /* Shared */,
+				B44D199941745122B03F8E64 /* LaserNotesWidget */,
+				86024CAD1E83101D97359D73 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		28A0636017AEEB61BCDA9D56 /* LaserNotes */ = {
+			isa = PBXGroup;
+			children = (
+				616729F175AD4042C11C4DBB /* BodyEditor.swift */,
+				CA7032E7B701BC13B54CCBAF /* ContentView.swift */,
+				BB7FF266734E8724E0CB5296 /* Editor.swift */,
+				E4AA393744E72FECE5D6786D /* LaserNotesApp.swift */,
+				D886F945A0DFF74E988ADA59 /* Library.swift */,
+				2211C15993B639EDE9473F15 /* Sync.swift */,
+				32BB636196F91ED59D7A4919 /* Assets.xcassets */,
+			);
+			path = LaserNotes;
+			sourceTree = "<group>";
+		};
+		07BDF86CC7E7B0AF0CD28C4B /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				9BF687E1302FB44357D9F841 /* Markdown.swift */,
+				F2C617479F5A662AFB809677 /* Notebook.swift */,
+				F950D3FCA93B23053C0200AF /* Rules.swift */,
+				2EAE6CBD573352939528CA12 /* Solarized.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		B44D199941745122B03F8E64 /* LaserNotesWidget */ = {
+			isa = PBXGroup;
+			children = (
+				B44032811ADA99471D2A35E3 /* LaserNotesWidget.swift */,
+				284FA214CCC78E956BB40921 /* Info.plist */,
+			);
+			path = LaserNotesWidget;
+			sourceTree = "<group>";
+		};
+		86024CAD1E83101D97359D73 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A058428A9B17D4A01661B4FF /* LaserNotes.app */,
+				924D4B96B3AAC35614DDCEE1 /* LaserNotesWidget.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		778130C49534A4D32801D13D /* LaserNotes */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 285A1B32603E2576717C4FD3;
+			buildPhases = (
+				31618F6F85EC5C3352404310 /* Sources */,
+				67AF2B04584FED5CF9D2784A /* Frameworks */,
+				0C3BDA6506E21DC0B53C2D70 /* Resources */,
+				F74AC9A7EB3CCAB505DFDD61 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				2254342BECCEAFBD04538E0A /* PBXTargetDependency */,
+			);
+			name = LaserNotes;
+			productName = LaserNotes;
+			productReference = A058428A9B17D4A01661B4FF /* LaserNotes.app */;
+			productType = "com.apple.product-type.application";
+		};
+		1E92B28953B4968035F198FF /* LaserNotesWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 318B6BE451A0330A1FBF3B99;
+			buildPhases = (
+				53D55C9382167B0DAF2D53CB /* Sources */,
+				BC10D7308A52C8943FD32C9D /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = LaserNotesWidget;
+			productName = LaserNotesWidget;
+			productReference = 924D4B96B3AAC35614DDCEE1 /* LaserNotesWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		46F86FAA6BBF9AC94A7E4595 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1500;
+				LastUpgradeCheck = 1500;
+			};
+			buildConfigurationList = 38043BFA2327EC0A8D6FF1F3;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = FAD58DE7366495DB4650CFEF;
+			productRefGroup = 86024CAD1E83101D97359D73 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				778130C49534A4D32801D13D /* LaserNotes */,
+				1E92B28953B4968035F198FF /* LaserNotesWidget */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		0C3BDA6506E21DC0B53C2D70 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				117D6CC261AE17C113EE317F /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		31618F6F85EC5C3352404310 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				43EAF3D643164FC60DFEE8D9 /* BodyEditor.swift in Sources */,
+				483A9526CFCBF71DD586E316 /* ContentView.swift in Sources */,
+				6A5288FF4B021EE101906B88 /* Editor.swift in Sources */,
+				3049082ABC99A7BB46902171 /* LaserNotesApp.swift in Sources */,
+				ABEF6F3FE5D124CCF476A0B6 /* Library.swift in Sources */,
+				382BDAC7E06B35B00EBEFA43 /* Sync.swift in Sources */,
+				38A5F64F792362CE432A9112 /* Markdown.swift in Sources */,
+				5942FC9B4A3D09FA81475804 /* Notebook.swift in Sources */,
+				F600C60DF9E8B01514D8DCD2 /* Rules.swift in Sources */,
+				B8B140B36857E6AAB878A65F /* Solarized.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		53D55C9382167B0DAF2D53CB /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FA859FE71C1918D62CC8DAEB /* LaserNotesWidget.swift in Sources */,
+				A08373CCDFE2687B40BB858E /* Markdown.swift in Sources */,
+				CA9345D9CFF2490FC516DA98 /* Notebook.swift in Sources */,
+				F0E656E85C5582451A1E9778 /* Rules.swift in Sources */,
+				1C35A05ED9891E332705C8AA /* Solarized.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		2254342BECCEAFBD04538E0A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 1E92B28953B4968035F198FF /* LaserNotesWidget */;
+			targetProxy = 431387EB7262E1CFC79B125E /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		519E67E9D8B5E08EAE06484C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				MTL_FAST_MATH = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+			};
+			name = Debug;
+		};
+		305748451541F0B6D77FFDBE /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				MTL_FAST_MATH = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		34CCB1862AA36EC5CFF0405D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 1.0;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				INFOPLIST_KEY_CFBundleDisplayName = "LaserNotes";
+				INFOPLIST_FILE = LaserNotes/Info.plist;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait";
+				INFOPLIST_KEY_UIUserInterfaceStyle = Automatic;
+				CODE_SIGN_ENTITLEMENTS = LaserNotes/LaserNotes.entitlements;
+				PRODUCT_BUNDLE_IDENTIFIER = org.gbre.lasernotes;
+			};
+			name = Debug;
+		};
+		5D53B28FBE41C547329B7B80 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 1.0;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				INFOPLIST_KEY_CFBundleDisplayName = "LaserNotes";
+				INFOPLIST_FILE = LaserNotes/Info.plist;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait";
+				INFOPLIST_KEY_UIUserInterfaceStyle = Automatic;
+				CODE_SIGN_ENTITLEMENTS = LaserNotes/LaserNotes.entitlements;
+				PRODUCT_BUNDLE_IDENTIFIER = org.gbre.lasernotes;
+				PROVISIONING_PROFILE_SPECIFIER = "LaserNotes App Store";
+			};
+			name = Release;
+		};
+		81579624FA0476B283FCF5F1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 1.0;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+				INFOPLIST_FILE = LaserNotesWidget/Info.plist;
+				CODE_SIGN_ENTITLEMENTS = LaserNotesWidget/LaserNotesWidget.entitlements;
+				PRODUCT_BUNDLE_IDENTIFIER = org.gbre.lasernotes.widget;
+				SKIP_INSTALL = YES;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+			};
+			name = Debug;
+		};
+		8791821D3432B94B6650543A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 1.0;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+				INFOPLIST_FILE = LaserNotesWidget/Info.plist;
+				CODE_SIGN_ENTITLEMENTS = LaserNotesWidget/LaserNotesWidget.entitlements;
+				PRODUCT_BUNDLE_IDENTIFIER = org.gbre.lasernotes.widget;
+				SKIP_INSTALL = YES;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				PROVISIONING_PROFILE_SPECIFIER = "LaserNotes Widget App Store";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		38043BFA2327EC0A8D6FF1F3 /* Build configuration list for PBXProject */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				519E67E9D8B5E08EAE06484C /* Debug */,
+				305748451541F0B6D77FFDBE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		285A1B32603E2576717C4FD3 /* Build configuration list for PBXNativeTarget */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				34CCB1862AA36EC5CFF0405D /* Debug */,
+				5D53B28FBE41C547329B7B80 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		318B6BE451A0330A1FBF3B99 /* Build configuration list for PBXNativeTarget */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				81579624FA0476B283FCF5F1 /* Debug */,
+				8791821D3432B94B6650543A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+}

@@ -1,0 +1,10 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root" android:orientation="vertical" android:layout_width="match_parent"
+    android:layout_height="match_parent" android:background="@drawable/card" android:padding="6dp">
+    <LinearLayout android:id="@+id/tools" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center">
+        <TextView android:id="@+id/home" android:text="LaserNotes" android:contentDescription="Open notebook" android:fontFamily="serif" android:textSize="19sp" android:textColor="#233d30" android:gravity="center_vertical" android:paddingStart="6dp" android:layout_width="0dp" android:layout_weight="1" android:layout_height="44dp"/>
+        <TextView android:id="@+id/create" android:text="＋" android:contentDescription="New note" android:gravity="center" android:textSize="22sp" android:textColor="#234f39" android:layout_width="42dp" android:layout_height="44dp"/>
+        <TextView android:id="@+id/list" android:text="☑" android:contentDescription="New checklist" android:gravity="center" android:textSize="20sp" android:textColor="#234f39" android:layout_width="42dp" android:layout_height="44dp"/>
+    </LinearLayout>
+    <ListView android:id="@+id/collection" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:divider="@android:color/transparent" android:dividerHeight="6dp" android:scrollbars="vertical"/>
+    <TextView android:id="@+id/empty" android:text="No notes yet" android:gravity="center" android:textColor="#506658" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+</LinearLayout>
