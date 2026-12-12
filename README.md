@@ -16,11 +16,11 @@ LaserNotes is a self-hosted Google Keep replacement for Android, iPhone, and the
 
 To connect a device, get the server’s HTTPS address and your own pairing key from the server owner. [Pairing key help](docs/guide.md#pairing-key)
 
-If your server uses Tailscale, install it, sign in with an account that can access the server, and connect. [Download Tailscale](https://tailscale.com/download)
+If your server uses Tailscale, install it on each device you’ll use and sign in with an account that can access the server. [Download Tailscale](https://tailscale.com/download)
 
 ## iPhone
 
-Requires iOS 17 or later.
+Requires iOS 17 or later. If your server uses Tailscale, keep Tailscale connected on your iPhone while pairing or syncing.
 
 1. Install [TestFlight](https://apps.apple.com/app/testflight/id899247664), accept your LaserNotes invitation and tap **Install**.
 2. Open **LaserNotes** and tap **Connect**.
@@ -30,7 +30,7 @@ When you see **Synced**, you’re ready. Connecting also uploads notes and photo
 
 ## Android
 
-Requires Android 9 or later.
+Requires Android 9 or later. If your server uses Tailscale, keep Tailscale connected on your Android phone while downloading the APK, pairing, or syncing.
 
 1. On your phone, open the [web notebook](#web), select your name, and choose **Download Android APK**.
 2. Open the downloaded APK and follow Android’s install prompts.
@@ -40,7 +40,7 @@ If the download is unavailable, ask the server owner to publish a signed APK. [A
 
 ## Web
 
-Open the server’s HTTPS address in your browser. Enter your pairing key and select **Connect**.
+If your server uses Tailscale, connect to its private network on the device you’re browsing from. Open the server’s HTTPS address, enter your pairing key, and select **Connect**.
 
 ## Server
 
