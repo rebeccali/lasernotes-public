@@ -6,38 +6,66 @@ on:
 permissions:
   contents: read
 jobs:
-  iphone:
+  web:
     runs-on: macos-15
-    timeout-minutes: 12
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Capture the notebook in a fresh simulator
+      - name: Render and verify the notebook
         run: |
-          device=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; print(next(d["udid"] for devices in reversed(list(json.load(sys.stdin)["devices"].values())) for d in devices if d["name"].startswith("iPhone") and "Pro" in d["name"]))')
-          xcrun simctl boot "$device"
-          xcodebuild build -quiet -project LaserNotes.xcodeproj -scheme LaserNotes -destination "platform=iOS Simulator,id=$device" -derivedDataPath build/preview CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY=-
-          xcrun simctl bootstatus "$device" -b
-          xcrun simctl install "$device" build/preview/Build/Products/Debug-iphonesimulator/LaserNotes.app
-          group=$(xcrun simctl get_app_container "$device" org.gbre.lasernotes group.org.gbre.lasernotes)
-          python3 - "$group" <<'PY'
-          import sys,json,pathlib,uuid
-          path = pathlib.Path(sys.argv[1])/'Notebook'
-          path.mkdir(exist_ok=True)
-          notes = {}
-          for i,(title,color,body,pinned) in enumerate(json.load(open('.github/examples.json'))):
-              uid = str(uuid.uuid4())
-              notes[uid] = dict(id=uid,title=title,body=body,color=color,pinned=pinned,rev='',state='active',updated=100-i)
-          (path/'notes.json').write_text(json.dumps(dict(notes=notes,dirty=list(notes),bases={},uploads={})))
+          python3 -m venv .venv
+          .venv/bin/pip install -q playwright
+          .venv/bin/python - <<'PY'
+          import json,os,pathlib,secrets,sys,tempfile,threading,uuid
+          from playwright.sync_api import sync_playwright,expect
+          sys.path.insert(0,'server')
+          import laser
+          with tempfile.TemporaryDirectory() as root, laser.Server(('127.0.0.1',0),laser.Handler) as server:
+              laser.DATA=pathlib.Path(root).resolve()
+              vault=laser.DATA/'vault'
+              vault.mkdir()
+              key=secrets.token_urlsafe()
+              laser.ORIGIN='http://127.0.0.1:'+str(server.server_port)
+              laser.USERS=laser.accounts(dict(name="Owner",vault=str(vault),key_hash=laser.digest(key.encode())))
+              for i,(title,color,body,pinned) in enumerate(json.load(open('.github/examples.json'))):
+                  uid=str(uuid.uuid4())
+                  laser.save(dict(id=uid,title=title,body=body,color=color,pinned=pinned,rev='',state='active'),'owner',None)
+                  stamp=1779100000-i*86400
+                  os.utime(next(vault.glob('*'+uid+'.md')),(stamp,stamp))
+              threading.Thread(target=server.serve_forever,daemon=True).start()
+              with sync_playwright() as api:
+                  browser=api.chromium.launch(channel='chrome')
+                  page=browser.new_page(viewport={'width':1180,'height':810},device_scale_factor=2,locale='en-US')
+                  page.goto(laser.ORIGIN)
+                  page.get_by_label('Pairing key').fill(key)
+                  page.get_by_role('button',name='Connect').click()
+                  expect(page.locator('article')).to_have_count(12)
+                  page.wait_for_function("document.querySelector('article').style.gridRowEnd.startsWith('span')")
+                  page.mouse.move(0,0)
+                  page.screenshot(path='web.png')
+                  for width in (320,375,550,691,901,939,1180,1440):
+                      page.set_viewport_size({'width':width,'height':810})
+                      page.wait_for_function("""() => {
+                        const cards=[...document.querySelectorAll('article')].map(a=>a.getBoundingClientRect());
+                        return document.documentElement.scrollWidth <= innerWidth &&
+                          !cards.some((a,i)=>cards.slice(i+1).some(b=>a.x===b.x && b.y<a.bottom));
+                      }""")
+                  page.get_by_role('button',name='List view').click()
+                  expect(page.locator('#cards')).to_have_class('list')
+                  page.get_by_role('button',name='Grid view').click()
+                  page.get_by_role('button',name='Market list').click()
+                  page.get_by_role('dialog').get_by_label('Fresh basil').check()
+                  page.get_by_role('button',name='Save',exact=True).click()
+                  expect(page.get_by_text('2 / 6')).to_be_visible()
+                  page.get_by_role('searchbox').fill('Kyoto')
+                  expect(page.locator('article')).to_have_count(1)
+                  browser.close()
+              server.shutdown()
           PY
-          xcrun simctl ui "$device" appearance light
-          xcrun simctl status_bar "$device" override --time '9:41' --batteryLevel 100
-          xcrun simctl launch "$device" org.gbre.lasernotes
-          sleep 6
-          xcrun simctl io "$device" screenshot iphone.png
       - uses: actions/upload-artifact@v4
         with:
-          name: iphone
-          path: iphone.png
+          name: web
+          path: web.png
           retention-days: 1
