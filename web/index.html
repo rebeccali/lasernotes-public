@@ -22,6 +22,7 @@
           <input id="search" aria-label="Search notes" type="search" placeholder="Search notes">
         </div>
       <div class="account-tools" id="accountTools" hidden>
+        <span id="accountName"></span>
         <button id="checkUpdates" type="button">Check for updates</button>
         <button id="logout" type="button">Sign out</button>
       </div>
@@ -50,6 +51,11 @@
           </div>
           <div id="body" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Note text" aria-placeholder="Write a note…"></div>
           <details id="tools"><summary>Note tools</summary>
+            <fieldset id="sharing">
+              <legend>Share note and cover for editing</legend>
+              <div id="people"></div>
+              <small>Save to apply. Archiving or trashing ends sharing.</small>
+            </fieldset>
             <div id="swatches" role="group" aria-label="Note color"></div>
             <div id="bar">
               <button type="button" data-action="scale">Scale recipe</button>

@@ -90,6 +90,10 @@ public class Main extends UI {
       LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
       lp.bottomMargin = dp(8);
       cards.addView(card, lp);
+      if (!n.optBoolean("mine", true))
+        card.addView(label("Shared by " + n.optString("ownerName"), 13));
+      else if (n.optJSONArray("sharedWith") != null && n.optJSONArray("sharedWith").length() > 0)
+        card.addView(label("Shared", 13));
       if (n.optBoolean("pinned"))
         card.addView(label("◆  Pinned", 12));
       String title = n.optString("title");
@@ -126,20 +130,25 @@ public class Main extends UI {
     key.setHint("Pairing key");
     box.addView(key);
     new AlertDialog.Builder(this)
-        .setTitle("Connect to Mac mini")
+        .setTitle("Connect to server")
         .setView(box)
         .setNegativeButton("Cancel", null)
         .setPositiveButton("Connect",
             (d, w) -> {
-              try {
-                String token = key.getText().toString().trim();
-                if (token.isEmpty())
-                  throw new Exception("Enter your pairing key");
-                Pair.save(this, url.getText().toString().trim(), token);
-                Sync.start(this);
-              } catch (Exception e) {
-                toast(e.getMessage());
+              String token = key.getText().toString().trim();
+              String origin = url.getText().toString().trim();
+              if (token.isEmpty()) {
+                toast("Enter your pairing key");
+                return;
               }
+              Sync.worker.execute(() -> {
+                try {
+                  Pair.save(this, origin, token);
+                  Sync.start(this);
+                } catch (Exception e) {
+                  runOnUiThread(() -> toast(e.getMessage()));
+                }
+              });
             })
         .show();
   }

@@ -368,3 +368,7 @@ article .grip { display: none; }
 #tools summary { cursor: pointer; width: fit-content; }
 #tools[open] > :not(summary) { margin-top: 10px; }
 .photo-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+#sharing { border: 1px solid currentColor; border-radius: 10px; padding: 10px; }
+#people { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 8px; }
+#people label { cursor: pointer; }
+#accountName { overflow-wrap: anywhere; }

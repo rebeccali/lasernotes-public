@@ -9,6 +9,7 @@ struct Editor: View {
     @State private var selection = NSRange(location: 0, length: 0)
     @State private var reading = false
     @State private var scale = false
+    @State private var sharing = false
     @State private var link = false
     @State private var label = ""
     @State private var address = ""
@@ -63,9 +64,17 @@ struct Editor: View {
             Button(reading ? "Edit text" : "List view") { reading.toggle() }
             Menu("Options", systemImage: "ellipsis.circle") {
                 Button(note.pinned ? "Unpin" : "Pin") { library.edit(note) { $0.pinned.toggle() } }
-                if note.state != "active" { Button("Restore") { move("active") } }
-                if note.state != "archived" { Button("Archive") { move("archived") } }
-                if note.state != "trash" { Button("Move to trash", role: .destructive) { move("trash") } }
+                if note.isOwner {
+                    if note.state == "active" {
+                        Button("Share note…", systemImage: "person.badge.plus") { sharing = true }
+                    } else {
+                        Button("Restore") { move("active") }
+                    }
+                    if note.state != "archived" { Button("Archive") { move("archived") } }
+                    if note.state != "trash" { Button("Move to trash", role: .destructive) { move("trash") } }
+                } else {
+                    Text(note.sharingLabel ?? "Shared note")
+                }
             }
         }
         .onAppear {
@@ -78,6 +87,9 @@ struct Editor: View {
             if let data = try? await library.photo(note, hash: hash), !Task.isCancelled {
                 cover = UIImage(data: data)
             }
+        }
+        .sheet(isPresented: $sharing) {
+            SharingView(noteID: note.id)
         }
         .sheet(isPresented: $expanded) {
             if let cover { Image(uiImage: cover).resizable().scaledToFit() }

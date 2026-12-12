@@ -12,6 +12,7 @@
 		6A5288FF4B021EE101906B88 /* Editor.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB7FF266734E8724E0CB5296 /* Editor.swift */; };
 		3049082ABC99A7BB46902171 /* LaserNotesApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4AA393744E72FECE5D6786D /* LaserNotesApp.swift */; };
 		ABEF6F3FE5D124CCF476A0B6 /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = D886F945A0DFF74E988ADA59 /* Library.swift */; };
+		FFBBEC237B869571E1901D10 /* SharingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D13629CE1CAEBFFAE9EA784 /* SharingView.swift */; };
 		382BDAC7E06B35B00EBEFA43 /* Sync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2211C15993B639EDE9473F15 /* Sync.swift */; };
 		38A5F64F792362CE432A9112 /* Markdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BF687E1302FB44357D9F841 /* Markdown.swift */; };
 		5942FC9B4A3D09FA81475804 /* Notebook.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2C617479F5A662AFB809677 /* Notebook.swift */; };
@@ -56,6 +57,7 @@
 		BB7FF266734E8724E0CB5296 /* Editor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Editor.swift; sourceTree = "<group>"; };
 		E4AA393744E72FECE5D6786D /* LaserNotesApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaserNotesApp.swift; sourceTree = "<group>"; };
 		D886F945A0DFF74E988ADA59 /* Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
+		9D13629CE1CAEBFFAE9EA784 /* SharingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharingView.swift; sourceTree = "<group>"; };
 		2211C15993B639EDE9473F15 /* Sync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sync.swift; sourceTree = "<group>"; };
 		B44032811ADA99471D2A35E3 /* LaserNotesWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaserNotesWidget.swift; sourceTree = "<group>"; };
 		9BF687E1302FB44357D9F841 /* Markdown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markdown.swift; sourceTree = "<group>"; };
@@ -104,6 +106,7 @@
 				BB7FF266734E8724E0CB5296 /* Editor.swift */,
 				E4AA393744E72FECE5D6786D /* LaserNotesApp.swift */,
 				D886F945A0DFF74E988ADA59 /* Library.swift */,
+				9D13629CE1CAEBFFAE9EA784 /* SharingView.swift */,
 				2211C15993B639EDE9473F15 /* Sync.swift */,
 				32BB636196F91ED59D7A4919 /* Assets.xcassets */,
 			);
@@ -227,6 +230,7 @@
 				6A5288FF4B021EE101906B88 /* Editor.swift in Sources */,
 				3049082ABC99A7BB46902171 /* LaserNotesApp.swift in Sources */,
 				ABEF6F3FE5D124CCF476A0B6 /* Library.swift in Sources */,
+				FFBBEC237B869571E1901D10 /* SharingView.swift in Sources */,
 				382BDAC7E06B35B00EBEFA43 /* Sync.swift in Sources */,
 				38A5F64F792362CE432A9112 /* Markdown.swift in Sources */,
 				5942FC9B4A3D09FA81475804 /* Notebook.swift in Sources */,

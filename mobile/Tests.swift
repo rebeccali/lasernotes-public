@@ -40,6 +40,24 @@ struct Tests {
         try book.save(note)
         try book.reconcile([])
         precondition(book.notes[note.id] != nil && book.dirty.contains(note.id))
+        let users = try JSONDecoder().decode(Directory.self, from: Data(
+            #"{"me":"owner","users":[{"id":"owner","name":"Owner"},{"id":"second","name":"Second"}]}"#.utf8))
+        precondition(users.others.map(\.id) == ["second"])
+        var shared = Note(title: "Groceries", rev: result.rev, mine: false, ownerName: "Second")
+        try book.reconcile([shared])
+        precondition(book.notes[shared.id]?.sharingLabel == "Shared by Second")
+        shared.body = "Offline edit"
+        shared.state = "trash"
+        try book.save(shared)
+        var remote = shared
+        remote.state = "active"
+        remote.body = ""
+        try book.reconcile([remote])
+        precondition(book.notes[shared.id]?.state == "active")
+        book.uploads[shared.id] = [result.rev]
+        try book.reconcile([])
+        precondition(book.notes[shared.id] == nil && book.uploads[shared.id] == nil)
+        precondition(!book.dirty.contains(shared.id))
         var bad = result
         bad.id = "../bad"
         do { try book.reconcile([bad]); fatalError("Invalid ID accepted") }

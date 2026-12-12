@@ -11,21 +11,22 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'server'))
-from laser import DATA, atomic
+from laser import DATA, atomic, user_data, OWNER
 
 
-def backup(remote=None):
-    vault = Path(json.loads((DATA / 'config.json').read_text())['vault'])
+def backup(user, vault, remote=None):
+    folder_root = user_data(user)
+    folder_root.mkdir(parents=True, exist_ok=True)
     if not vault.is_dir():
         raise SystemExit('Vault is unavailable')
-    repo = DATA / 'markdown-backup'
+    repo = folder_root / 'markdown-backup'
     repo.mkdir(exist_ok=True)
 
     def git(*args, check=True, quiet=False):
         return subprocess.run(['git', '-C', str(repo), *args], check=check,
                               capture_output=quiet, env={**os.environ, 'GIT_TERMINAL_PROMPT': '0'}, timeout=120)
 
-    with (DATA / 'backup.lock').open('a') as lock:
+    with (folder_root / 'backup.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if not (repo / '.git').is_dir():
             git('init', '-b', 'main')
@@ -62,4 +63,20 @@ if __name__ == '__main__':
     os.umask(0o077)
     parser = argparse.ArgumentParser()
     parser.add_argument('--github', help='Configure origin on first run')
-    backup(parser.parse_args().github)
+    parser.add_argument('--user', help='Select a single account for backup')
+    args = parser.parse_args()
+    config = json.loads((DATA / 'config.json').read_text())
+    vaults = {OWNER: config, **config.get('users', {})}
+    selected = args.user or (OWNER if args.github else None)
+    if selected and selected not in vaults:
+        parser.error('Unknown user')
+    failed = False
+    for user, account in vaults.items():
+        if selected and selected != user:
+            continue
+        try:
+            backup(user, Path(account['vault']), args.github)
+        except (SystemExit, OSError, subprocess.SubprocessError) as error:
+            print(f'Backup failed for {user}: {error}', file=sys.stderr)
+            failed = True
+    sys.exit(int(failed))

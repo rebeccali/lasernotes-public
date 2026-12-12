@@ -38,13 +38,19 @@ final class Sync {
     }
   }
   static byte[] call(Context c, String path, JSONObject data, int limit) throws Exception {
+    return call(Pair.origin(c), Pair.token(c), Pair.prefs(c).getString("account", "owner"), path, data, limit);
+  }
+  static byte[] call(String origin, String token, String account, String path, JSONObject data, int limit)
+      throws Exception {
     HttpsURLConnection conn =
-        (HttpsURLConnection) new URL(Pair.origin(c) + "/api/" + path).openConnection();
+        (HttpsURLConnection) new URL(origin + "/api/" + path).openConnection();
     try {
       conn.setInstanceFollowRedirects(false);
       conn.setConnectTimeout(8000);
       conn.setReadTimeout(15000);
-      conn.setRequestProperty("Authorization", "Bearer " + Pair.token(c));
+      conn.setRequestProperty("Authorization", "Bearer " + token);
+      if (account != null)
+        conn.setRequestProperty("X-Laser-User", account);
       if (data != null) {
         conn.setRequestMethod("POST");
         conn.setDoOutput(true);
@@ -137,13 +143,25 @@ final class Sync {
     Map<String, JSONObject> remote = new HashMap<>();
     for (int i = 0; i < rows.length(); i++) {
       JSONObject n = rows.getJSONObject(i);
-      remote.put(n.getString("id"), n);
+      String id = n.getString("id");
+      if (!UUID.fromString(id).toString().equals(id) || remote.put(id, n) != null)
+        throw new IOException("Invalid note identifier");
     }
     List<JSONObject> pending = new ArrayList<>();
     synchronized (Store.class) {
       for (JSONObject local : Store.all(c)) {
         String id = local.getString("id");
         JSONObject server = remote.remove(id);
+        if (server == null && !local.optString("rev").isEmpty()) {
+          Store.notes(c).edit().remove(id).commit();
+          if (!local.optBoolean("mine", true) && UUID.fromString(id).toString().equals(id)) {
+            // Do not upload a former collaborator's queued photos on a future re-share.
+            File[] cached = photos(c, id).listFiles();
+            if (cached != null) for (File photo : cached) photo.delete();
+            c.getSharedPreferences("covers", Context.MODE_PRIVATE).edit().remove(id).apply();
+          }
+          continue;
+        }
         if (local.optBoolean("dirty")) {
           if (server != null) {
             Store.rebase(local, server);
@@ -152,15 +170,12 @@ final class Sync {
               continue;
             }
             Store.write(c, local);
-          } else if (!local.optString("rev").isEmpty()) {
-            // The file was removed from the vault. Never recreate it.
-            Store.notes(c).edit().remove(id).commit();
-            continue;
           }
           local.remove("base");
           pending.add(local);
         } else if (server != null) {
-          if (!local.optString("rev").equals(server.optString("rev")))
+          if (!local.optString("rev").equals(server.optString("rev"))
+              || !Store.sameSharing(local, server))
             Store.write(c, server);
         } else
           Store.notes(c).edit().remove(id).commit();
@@ -176,6 +191,7 @@ final class Sync {
         else if (latest != null) {
           Store.put(latest, "rev", result.getString("rev"));
           Store.put(latest, "base", result);
+          Store.copySharing(latest, result);
           Store.write(c, latest);
         }
       }

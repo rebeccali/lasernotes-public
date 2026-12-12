@@ -34,11 +34,24 @@ final class Pair {
       throw new Exception("Enter an HTTPS origin without a path");
     if (!origin(c).isEmpty() && !origin(c).equals(origin))
       throw new Exception("Clear app storage before switching servers");
+    String account;
+    try {
+      byte[] raw = Sync.call(origin, token, null, "users", null, 1024 * 1024);
+      account = new org.json.JSONObject(new String(raw, "UTF-8")).getString("me");
+    } catch (Sync.Failure failure) {
+      if (failure.code != 404) throw failure;
+      // Validate the key on an older single-user server.
+      Sync.call(origin, token, null, "notes", null, 32 * 1024 * 1024);
+      account = "owner";
+    }
+    if (!origin(c).isEmpty() && !account.equals(prefs(c).getString("account", "owner")))
+      throw new Exception("This device is paired to another user. Use that user’s key.");
     Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
     cipher.init(Cipher.ENCRYPT_MODE, key());
     prefs(c)
         .edit()
         .putString("origin", origin)
+        .putString("account", account)
         .putString("iv", enc(cipher.getIV()))
         .putString("token", enc(cipher.doFinal(token.getBytes("UTF-8"))))
         .commit();

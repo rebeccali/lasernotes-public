@@ -67,6 +67,17 @@ final class Store {
         return false;
     return true;
   }
+  private static final String[] SHARING = {"mine", "ownerName", "sharedWith"};
+  static boolean sameSharing(JSONObject local, JSONObject server) {
+    for (String field : SHARING)
+      if (!local.optString(field).equals(server.optString(field)))
+        return false;
+    return true;
+  }
+  static void copySharing(JSONObject local, JSONObject server) {
+    for (String field : SHARING)
+      put(local, field, server.opt(field));
+  }
   // The baseline is local-only. An older installation may have dirty
   // notes without one, in which case the pending edit wins as a whole.
   static void rebase(JSONObject local, JSONObject server) {
@@ -76,6 +87,9 @@ final class Store {
         if (local.optString(field).equals(base.optString(field)))
           put(local, field, server.opt(field));
     }
+    copySharing(local, server);
+    if (!server.optBoolean("mine", true))
+      put(local, "state", server.optString("state"));
     put(local, "rev", server.optString("rev"));
     put(local, "base", server);
   }

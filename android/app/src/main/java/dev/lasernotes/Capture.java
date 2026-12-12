@@ -200,11 +200,18 @@ void dragIndent(int start,float distance){
 }
 void options() {
   String state = note.optString("state");
+  boolean mine = note.optBoolean("mine", true);
+  List<String> items = new ArrayList<>();
+  items.add(note.optBoolean("pinned") ? "Unpin" : "Pin");
+  items.add("Color");
+  if (mine) {
+    items.add(state.equals("archived") ? "Restore from archive" : "Archive");
+    items.add(state.equals("trash") ? "Restore from trash" : "Move to trash");
+    if (state.equals("active")) items.add("Share note…");
+  }
   new AlertDialog.Builder(this)
-      .setTitle("Note options")
-      .setItems(new String[] {note.optBoolean("pinned") ? "Unpin" : "Pin", "Color",
-                    state.equals("archived") ? "Restore from archive" : "Archive",
-                    state.equals("trash") ? "Restore from trash" : "Move to trash"},
+      .setTitle(mine ? "Note options" : "Shared by " + note.optString("ownerName"))
+      .setItems(items.toArray(new String[0]),
           (d, i) -> {
             if (i == 0)
               option("pinned", !note.optBoolean("pinned"));
@@ -213,7 +220,10 @@ void options() {
                   .setTitle("Note color")
                   .setItems(Store.COLORS, (c, k) -> option("color", Store.COLORS[k]))
                   .show();
-            if (i >= 2) {
+            if (i == 4) {
+              if (!saved) persist(null, null);
+              Sharing.open(this, note.optString("id"));
+            } else if (i >= 2) {
               option("state",
                   i == 2 ? (state.equals("archived") ? "active" : "archived")
                          : (state.equals("trash") ? "active" : "trash"));

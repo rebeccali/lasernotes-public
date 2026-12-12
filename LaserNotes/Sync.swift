@@ -5,6 +5,7 @@ import Security
 struct Pairing: Codable {
     let origin: URL
     let key: String
+    var account: String?
 
     init(address: String, token: String) throws {
         let input = address.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -34,7 +35,10 @@ struct Pairing: Codable {
     }
 
     func save() throws {
-        if let old = try Self.load(), old.origin != origin { throw NotebookError.invalid }
+        if let old = try Self.load() {
+            guard old.origin == origin else { throw NotebookError.invalid }
+            guard (old.account ?? "owner") == (account ?? "owner") else { throw NotebookError.wrongAccount }
+        }
         let attributes: [String: Any] = [
             kSecValueData as String: try JSONEncoder().encode(self),
             kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
@@ -55,6 +59,17 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     }
 }
 
+struct ServerUser: Codable, Identifiable {
+    let id: String
+    let name: String
+}
+
+struct Directory: Decodable {
+    let me: String
+    let users: [ServerUser]
+    var others: [ServerUser] { users.filter { $0.id != me } }
+}
+
 struct API {
     let pairing: Pairing
     private static let session = URLSession(configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
@@ -63,6 +78,9 @@ struct API {
         var request = URLRequest(url: pairing.origin.appendingPathComponent(path), timeoutInterval: 20)
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("Bearer " + pairing.key, forHTTPHeaderField: "Authorization")
+        if let account = pairing.account {
+            request.setValue(account, forHTTPHeaderField: "X-Laser-User")
+        }
         if let post {
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -73,6 +91,7 @@ struct API {
         switch http.statusCode {
         case 200: break
         case 401: throw NotebookError.unauthorized
+        case 404 where path == "users": throw NotebookError.legacyServer
         case 409: throw NotebookError.stale
         default: throw NotebookError.unavailable
         }
@@ -83,6 +102,19 @@ struct API {
             data.append(byte)
         }
         return data
+    }
+
+    func directory() async throws -> Directory {
+        try JSONDecoder().decode(Directory.self, from: await request("users"))
+    }
+
+    func share(id: String, user: String, enabled: Bool) async throws -> Note {
+        struct Change: Encodable { let user: String; let enabled: Bool }
+        let body = try JSONEncoder().encode(Change(user: user, enabled: enabled))
+        let note = try JSONDecoder().decode(Note.self, from: await request("shares/" + id, post: body))
+        try note.validate()
+        guard note.id == id, note.mine == true else { throw NotebookError.invalid }
+        return note
     }
 
     func notes() async throws -> [Note] {

@@ -29,6 +29,9 @@ struct ContentView: View {
                                     Spacer()
                                     if note.pinned { Image(systemName: "pin.fill").accessibilityLabel("Pinned") }
                                 }
+                                if let label = note.sharingLabel {
+                                    Label(label, systemImage: "person.2").font(.caption)
+                                }
                                 if !note.body.isEmpty {
                                     Text(verbatim: String(note.body.prefix(500))
                                         .replacingOccurrences(of: "- [ ]", with: "☐")
@@ -108,6 +111,8 @@ private struct Connect: View {
                             try await library.connect(address: address, key: key)
                             key = ""
                             dismiss()
+                        } catch NotebookError.wrongAccount {
+                            problem = "This device is already paired to another user. Use that user’s key."
                         } catch {
                             problem = "Check the HTTPS address, pairing key and connection."
                         }
