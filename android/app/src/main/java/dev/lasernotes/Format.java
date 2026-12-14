@@ -10,6 +10,14 @@ final class Format {
   static final Pattern LINK = Pattern.compile(Rules.link);
   static final Pattern TASK = Pattern.compile(Rules.task);
   static final Pattern AMOUNT = Pattern.compile(Rules.amount);
+  static boolean isCheckedTask(String line) {
+    Matcher task = TASK.matcher(line);
+    return task.matches() && !task.group(2).equals(" ");
+  }
+  static String clearChecked(String text) {
+    return String.join("\n", java.util.Arrays.stream(text.split("\n", -1))
+        .filter(line -> !isCheckedTask(line)).toArray(String[]::new));
+  }
   static CharSequence preview(String text) {
     text = text.replaceAll("(?m)^([ \\t]*)[-*] \\[ \\]( |$)", "$1☐$2")
                .replaceAll("(?m)^([ \\t]*)[-*] \\[[xX]\\]( |$)", "$1☑$2")

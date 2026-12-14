@@ -54,6 +54,15 @@ struct Editor: View {
             } else {
                 BodyEditor(text: field(\.body), selection: $selection, focus: note.rev.isEmpty)
             }
+            if Markdown.lines(note.body).contains(where: Markdown.isCheckedTask) {
+                Button("Clear checked items") {
+                    library.edit(note) { $0.body = Markdown.clearChecked($0.body) }
+                    selection = NSRange(location: note.body.utf16.count, length: 0)
+                }.buttonStyle(.bordered).controlSize(.small)
+            }
+            if note.isOwner {
+                locationActions
+            }
             Text(library.status).font(.caption).foregroundStyle(Solarized.swiftMuted)
         }
         .padding(.horizontal).padding(.bottom, 6)
@@ -62,18 +71,16 @@ struct Editor: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Button(reading ? "Edit text" : "List view") { reading.toggle() }
-            Menu("Options", systemImage: "ellipsis.circle") {
-                Button(note.pinned ? "Unpin" : "Pin") { library.edit(note) { $0.pinned.toggle() } }
-                if note.isOwner {
-                    if note.state == "active" {
+            Button { library.edit(note) { $0.pinned.toggle() } } label: {
+                Image(systemName: note.pinned ? "pin.fill" : "pin")
+            }.accessibilityLabel(note.pinned ? "Unpin note" : "Pin note")
+            if note.state == "active" {
+                Menu("Options", systemImage: "ellipsis.circle") {
+                    if note.isOwner {
                         Button("Share note…", systemImage: "person.badge.plus") { sharing = true }
                     } else {
-                        Button("Restore") { move("active") }
+                        Text(note.sharingLabel ?? "Shared note")
                     }
-                    if note.state != "archived" { Button("Archive") { move("archived") } }
-                    if note.state != "trash" { Button("Move to trash", role: .destructive) { move("trash") } }
-                } else {
-                    Text(note.sharingLabel ?? "Shared note")
                 }
             }
         }
@@ -120,6 +127,14 @@ struct Editor: View {
             do { try addPhoto(Data(contentsOf: url, options: .mappedIfSafe)) }
             catch { photoError() }
         }
+    }
+
+    private var locationActions: some View {
+        HStack {
+            if note.state != "active" { Button("Restore") { move("active") } }
+            if note.state != "archived" { Button("Archive") { move("archived") } }
+            if note.state != "trash" { Button("Trash", role: .destructive) { move("trash") } }
+        }.buttonStyle(.bordered).controlSize(.small)
     }
 
     private var actions: some View {

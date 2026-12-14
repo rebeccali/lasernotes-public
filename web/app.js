@@ -407,9 +407,23 @@ function setBody(text) {
   lastRange = null;
 }
 
+function isCheckedRow(row) {
+  const mark = listMarker.exec(row.dataset.prefix || '')?.[3];
+  return mark === 'x' || mark === 'X';
+}
+
+$('clearChecked').onclick = () => {
+  const uncheckedRows = Array.from(body.children).filter(row => !isCheckedRow(row));
+  setBody(uncheckedRows.map(row => rowSource(row, rowText(row))).join('\n'));
+  updateBody();
+  const row = body.firstElementChild;
+  placeCaret(row, rowStart(row));
+};
+
 function updateBody(typing = false) {
   const text = bodyText();
   body.toggleAttribute('data-empty', !text);
+  $('clearChecked').disabled = !Array.from(body.children).some(isCheckedRow);
   if (!$('scaler').hidden) displayScale();
   if (text === history[historyIndex]) return;
   const now = performance.now();
@@ -704,7 +718,6 @@ $('edit').addEventListener('paste', e => {
   selectPhoto(image);
 }, true);
 function showPeople(note) {
-  $('state').hidden = note.mine === false;
   $('sharing').hidden = note.mine === false || note.state !== 'active';
   const list = $('people');
   list.replaceChildren();
@@ -735,6 +748,27 @@ async function applySharing(enabled) {
   }
 }
 
+const moveButtons = $('edit').querySelectorAll('button[data-move]');
+for (const button of moveButtons) {
+  button.onclick = () => saveEditor(button.dataset.move);
+}
+
+function updateMoveButtons(note) {
+  for (const button of moveButtons)
+    button.hidden = note.mine === false || button.dataset.move === note.state;
+}
+
+function showPinned(pinned) {
+  $('pinned').setAttribute('aria-pressed', String(pinned));
+  $('pinned').title = pinned ? 'Unpin note' : 'Pin note';
+}
+
+function isPinned() {
+  return $('pinned').getAttribute('aria-pressed') === 'true';
+}
+
+$('pinned').onclick = () => showPinned(!isPinned());
+
 function edit(n = {
   id: crypto.randomUUID(),
   rev: '',
@@ -747,19 +781,19 @@ function edit(n = {
   if (editing && !dismiss()) return false;
   editing = n;
   showPeople(n);
-  for (const k of ['title', 'color', 'state']) $(k).value = n[k];
+  updateMoveButtons(n);
+  $('title').value = n.title;
   pickColor(n.color);
   $('scaler').hidden = true;
   setBody(n.body);
   history = [n.body];
   historyIndex = lastTyping = 0;
   updateBody();
-  $('pinned').checked = n.pinned;
+  showPinned(n.pinned);
   originalCover = photoUrl(n);
   pendingPhoto = undefined;
   drawCover();
   $('tools').open = false;
-  $('pinLabel').hidden = !n.pinned;
   $('editMsg').textContent = '';
   const editor = $('editor');
   editor.className = 'card ' + (colors.includes(n.color) ? n.color : 'paper');
@@ -779,9 +813,9 @@ function closeEditor() {
 }
 function dismiss() {
   if (saving) return;
-  const changed = shareChanges().length || ['title', 'color', 'state'].some(
-                      k => $(k).value !== editing[k]) || bodyText() !== editing.body ||
-      $('pinned').checked !== editing.pinned || pendingPhoto !== undefined;
+  const changed = shareChanges().length || $('title').value !== editing.title ||
+      $('color').value !== editing.color || bodyText() !== editing.body ||
+      isPinned() !== editing.pinned || pendingPhoto !== undefined;
   if (changed && !confirm('Discard unsaved changes?')) return false;
   closeEditor();
   return true;
@@ -791,27 +825,34 @@ $('editor').oncancel = e => {
   e.preventDefault();
   dismiss();
 };
-$('edit').onsubmit = async e => {
+$('edit').onsubmit = e => {
   e.preventDefault();
-  if (saving) return;
+  if (editing) saveEditor(editing.state);
+};
+
+async function saveEditor(state) {
+  if (saving || !editing) return;
   saving = true;
   $('edit').inert = true;
   $('save').disabled = true;
   try {
-    let n = {...editing};
-    for (const k of ['title', 'color', 'state']) n[k] = $(k).value;
-    n.body = bodyText();
-    n.pinned = $('pinned').checked;
+    const n = {...editing, title: $('title').value, color: $('color').value,
+      state, body: bodyText(), pinned: isPinned()};
     // Remove access before sending edits. Only grant new access once all
     // changes, including replacement photos, are on the server.
-    await applySharing(false);
+    if (editing.state === 'active' && state === 'active') await applySharing(false);
     const saved = await saveNote(api, editing, n);
     if (!saved) {
       closeEditor();
       await refresh();
       return;
     }
+    const moved = editing.state !== saved.state;
     editing = saved;
+    if (moved) {
+      updateMoveButtons(saved);
+      showPeople(saved);
+    }
     const f = pendingPhoto;
     if (f) {
       const data = await new Promise((resolve, reject) => {
@@ -834,7 +875,7 @@ $('edit').onsubmit = async e => {
     $('edit').inert = false;
     $('save').disabled = false;
   }
-};
+}
 const fractions = {
   '½': 0.5,
   '¼': 0.25,

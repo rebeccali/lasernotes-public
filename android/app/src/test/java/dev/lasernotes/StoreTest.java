@@ -42,4 +42,9 @@ public class StoreTest {
     assertEquals("Offline", local.getString("title"));
     assertEquals("2", local.getString("rev"));
   }
+  @Test public void clearCheckedKeepsUncheckedItemsAndPlainText() {
+    assertEquals("Heading\n  - [ ] Keep\n- Ordinary bullet\n",
+        Format.clearChecked("Heading\n- [x] Done\n  * [X] Done too\n  - [ ] Keep\n- Ordinary bullet\n"));
+    assertEquals("", Format.clearChecked("- [x]"));
+  }
 }

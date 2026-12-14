@@ -76,10 +76,11 @@
       <dialog id="editor" aria-label="Note editor">
         <form id="edit">
           <div id="photos"></div>
-          <small id="pinLabel" hidden>Pinned</small>
           <div class="heading">
             <textarea id="title" rows="1" maxlength="512" placeholder="Untitled" aria-label="Title"></textarea>
-
+            <button type="button" id="pinned" aria-label="Pin note" aria-pressed="false" title="Pin note">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 3h10l-1.5 2v6l3 3v1H5.5v-1l3-3V5Z"/><path d="M12 15v6"/></svg>
+            </button>
           </div>
           <div id="body" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Note text" aria-placeholder="Write a note…"></div>
           <details id="tools"><summary>Note tools</summary>
@@ -111,12 +112,10 @@
           </details>
           <div class="options">
             <input type="hidden" id="color">
-            <label><input type="checkbox" id="pinned"> Pinned</label>
-            <select aria-label="Note location" id="state">
-              <option value="active">Notebook</option>
-              <option value="archived">Archive</option>
-              <option value="trash">Trash</option>
-            </select>
+            <button type="button" id="clearChecked">Clear checked items</button>
+            <button type="button" data-move="active">Restore</button>
+            <button type="button" data-move="archived">Archive</button>
+            <button type="button" data-move="trash">Trash</button>
             <button type="button" id="close">Close</button>
             <button class="primary" id="save">Save</button>
           </div>

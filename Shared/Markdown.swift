@@ -18,6 +18,15 @@ enum Markdown {
 
     static func lines(_ text: String) -> [String] { text.components(separatedBy: "\n") }
 
+    static func isCheckedTask(_ line: String) -> Bool {
+        guard let parts = groups(task, line) else { return false }
+        return parts[2] == "x" || parts[2] == "X"
+    }
+
+    static func clearChecked(_ text: String) -> String {
+        lines(text).filter { !isCheckedTask($0) }.joined(separator: "\n")
+    }
+
     static func toggle(_ line: String) -> String {
         guard let parts = groups(task, line) else { return line }
         return (line as NSString).replacingCharacters(

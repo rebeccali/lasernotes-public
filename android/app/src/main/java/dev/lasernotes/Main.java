@@ -3,6 +3,7 @@ package dev.lasernotes;
 import android.app.*;
 import android.content.*;
 import android.os.*;
+import android.graphics.Typeface;
 import android.text.InputType;
 import android.widget.*;
 import java.util.*;
@@ -42,16 +43,20 @@ public class Main extends UI {
     LinearLayout actions = row(page);
     button(actions, "＋ Note", () -> open(null, false));
     button(actions, "☑ List", () -> open(null, true));
-    Button views = button(actions, "Notebook ▾", () -> {});
-    views.setOnClickListener(v
-        -> new AlertDialog.Builder(this)
-               .setItems(new String[] {"Notebook", "Archive", "Trash"},
-                   (d, i) -> {
-                     state = new String[] {"active", "archived", "trash"}[i];
-                     views.setText(new String[] {"Notebook ▾", "Archive ▾", "Trash ▾"}[i]);
-                     draw();
-                   })
-               .show());
+    LinearLayout views = row(page);
+    String[] viewNames = {"Notes", "Archive", "Trash"};
+    String[] states = {"active", "archived", "trash"};
+    for (int i = 0; i < viewNames.length; i++) {
+      String destination = states[i];
+      Button view = button(views, viewNames[i], () -> {
+        state = destination;
+        for (int j = 0; j < states.length; j++)
+          selectView((Button) views.getChildAt(j), states[j].equals(state));
+        draw();
+      });
+      view.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+      selectView(view, destination.equals(state));
+    }
     ScrollView scroll = new ScrollView(this);
     page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
     cards = new LinearLayout(this);
@@ -68,6 +73,11 @@ public class Main extends UI {
         Sync.start(this);
     });
     Sync.schedule(this);
+  }
+  void selectView(Button view, boolean selected) {
+    view.setSelected(selected);
+    view.setTypeface(selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+    view.setBackgroundColor(selected ? 0x1925362b : android.graphics.Color.TRANSPARENT);
   }
   void open(String id, boolean list) {
     startActivity(new Intent(this, Capture.class).putExtra("id", id).putExtra("list", list));
@@ -94,10 +104,16 @@ public class Main extends UI {
         card.addView(label("Shared by " + n.optString("ownerName"), 13));
       else if (n.optJSONArray("sharedWith") != null && n.optJSONArray("sharedWith").length() > 0)
         card.addView(label("Shared", 13));
-      if (n.optBoolean("pinned"))
-        card.addView(label("◆  Pinned", 12));
       String title = n.optString("title");
-      card.addView(heading(title.isEmpty() ? "Untitled" : title, 24));
+      LinearLayout titleRow = row(card);
+      stretch(titleRow, heading(title.isEmpty() ? "Untitled" : title, 24));
+      if (n.optBoolean("pinned")) {
+        ImageView pin = new ImageView(this);
+        pin.setImageResource(R.drawable.pin);
+        pin.setRotation(32);
+        pin.setContentDescription("Pinned");
+        titleRow.addView(pin, new LinearLayout.LayoutParams(dp(20), dp(20)));
+      }
       TextView preview = label("", 15);
       preview.setText(Format.preview(n.optString("body")));
       preview.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());

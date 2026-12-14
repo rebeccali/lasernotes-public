@@ -333,6 +333,12 @@ body:has(#editor[open]) { overflow: hidden; }
   margin-bottom: 16px;
 }
 #body { min-height: 150px; font-size: 16px; }
+.heading { align-items: flex-start; gap: 10px; }
+.heading #title { flex: 1; }
+#pinned { display: grid; place-items: center; min-width: 40px; min-height: 40px; padding: 0; }
+#pinned[aria-pressed=true] { background: #24272212; }
+#pinned[aria-pressed=true] svg { fill: currentColor; transform: rotate(33deg); }
+button[data-move=trash] { color: #852c22; }
 .options, #bar { flex-wrap: wrap; gap: 8px; }
 .options { padding-top: 15px; border-top: 1px solid #24272224; }
 #tools summary { cursor: pointer; color: #424940; width: fit-content; font-weight: 530; }
@@ -382,7 +388,6 @@ body:has(#editor[open]) { overflow: hidden; }
   }
   #search { padding-left: 34px; }
   .search-field svg { left: 10px; }
-  .options select { max-width: 100%; }
 }
 
 .note-row {
