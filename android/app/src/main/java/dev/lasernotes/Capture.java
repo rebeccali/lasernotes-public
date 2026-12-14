@@ -24,6 +24,8 @@ public class Capture extends UI {
   EditText title, body;
   TextView message;
   ImageView cover;
+  ImageButton pin;
+  Button clearChecked;
   Handler timer = new Handler(Looper.getMainLooper());
   Runnable push = () -> {
     Widget.refresh(this);
@@ -48,6 +50,10 @@ public class Capture extends UI {
     LinearLayout top = row(page);
     button(top, "‹ Back", this::finish);
     stretch(top, label("", 12));
+    pin = new ImageButton(this, null, android.R.attr.borderlessButtonStyle);
+    pin.setImageResource(R.drawable.pin);
+    pin.setOnClickListener(v -> option("pinned", !note.optBoolean("pinned")));
+    top.addView(pin, new LinearLayout.LayoutParams(dp(48), dp(48)));
     button(top, "Options", this::options);
     cover = new ImageView(this);
     cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -121,6 +127,15 @@ public class Capture extends UI {
 });
 body.setSelection(body.length());
 page.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
+clearChecked = button(page, "Clear checked items", this::clearCheckedItems);
+updateClearChecked(body.getText().toString());
+if (note.optBoolean("mine", true)) {
+  LinearLayout location = row(page);
+  String current = note.optString("state");
+  if (!current.equals("active")) button(location, "Restore", () -> move("active"));
+  if (!current.equals("archived")) button(location, "Archive", () -> move("archived"));
+  if (!current.equals("trash")) button(location, "Trash", () -> move("trash"));
+}
 message = label("", 13);
 page.addView(message);
 ready = true;
@@ -146,6 +161,7 @@ body.addTextChangedListener(new android.text.TextWatcher() {
       }
     }
     persist("body", text.toString());
+    updateClearChecked(text.toString());
   }
 });
 tint();
@@ -161,6 +177,12 @@ if (fresh) {
 void tint() {
   int i = Math.max(0, Arrays.asList(Store.COLORS).indexOf(note.optString("color")));
   page.setBackgroundColor(Store.PALETTE[i]);
+  boolean pinned = note.optBoolean("pinned");
+  pin.setSelected(pinned);
+  pin.setContentDescription(pinned ? "Unpin note" : "Pin note");
+  pin.setTooltipText(pinned ? "Unpin note" : "Pin note");
+  pin.setRotation(pinned ? 32 : 0);
+  pin.setImageAlpha(pinned ? 255 : 150);
   for(int j=0;j<palette.getChildCount();j++){TextView chip=(TextView)palette.getChildAt(j);chip.setText(i==j?"✓":"");chip.setSelected(i==j);}
 }
 void persist(String field, Object value) {
@@ -198,38 +220,39 @@ void dragIndent(int start,float distance){
   for(int i=0;i<next;i++)indent.append(' ');
   body.getText().replace(start,start+spaces,indent);
 }
+void updateClearChecked(String text) {
+  clearChecked.setVisibility(Arrays.stream(text.split("\n", -1)).anyMatch(Format::isCheckedTask)
+      ? View.VISIBLE : View.GONE);
+}
+void clearCheckedItems() {
+  String current = body.getText().toString();
+  String cleared = Format.clearChecked(current);
+  if (cleared.equals(current)) return;
+  int cursor = Math.max(0, body.getSelectionStart());
+  body.getText().replace(0, body.length(), cleared);
+  body.setSelection(Math.min(cursor, body.length()));
+}
+void move(String state) {
+  option("state", state);
+  finish();
+}
 void options() {
-  String state = note.optString("state");
   boolean mine = note.optBoolean("mine", true);
-  List<String> items = new ArrayList<>();
-  items.add(note.optBoolean("pinned") ? "Unpin" : "Pin");
-  items.add("Color");
-  if (mine) {
-    items.add(state.equals("archived") ? "Restore from archive" : "Archive");
-    items.add(state.equals("trash") ? "Restore from trash" : "Move to trash");
-    if (state.equals("active")) items.add("Share note…");
-  }
+  boolean share = mine && note.optString("state").equals("active");
+  String[] items = share ? new String[] {"Color", "Share note…"} : new String[] {"Color"};
   new AlertDialog.Builder(this)
       .setTitle(mine ? "Note options" : "Shared by " + note.optString("ownerName"))
-      .setItems(items.toArray(new String[0]),
-          (d, i) -> {
-            if (i == 0)
-              option("pinned", !note.optBoolean("pinned"));
-            if (i == 1)
-              new AlertDialog.Builder(this)
-                  .setTitle("Note color")
-                  .setItems(Store.COLORS, (c, k) -> option("color", Store.COLORS[k]))
-                  .show();
-            if (i == 4) {
-              if (!saved) persist(null, null);
-              Sharing.open(this, note.optString("id"));
-            } else if (i >= 2) {
-              option("state",
-                  i == 2 ? (state.equals("archived") ? "active" : "archived")
-                         : (state.equals("trash") ? "active" : "trash"));
-              finish();
-            }
-          })
+      .setItems(items, (d, i) -> {
+        if (i == 0) {
+          new AlertDialog.Builder(this)
+              .setTitle("Note color")
+              .setItems(Store.COLORS, (c, k) -> option("color", Store.COLORS[k]))
+              .show();
+        } else {
+          if (!saved) persist(null, null);
+          Sharing.open(this, note.optString("id"));
+        }
+      })
       .show();
 }
 void line(String mode) {
