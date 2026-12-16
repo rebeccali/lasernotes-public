@@ -126,6 +126,10 @@ struct API {
         return try JSONDecoder().decode(Note.self, from: result)
     }
 
+    func deleteCover(_ id: String) async throws {
+        _ = try await request("photos/" + id, post: JSONEncoder().encode(["removeCover": true]))
+    }
+
     func upload(_ id: String, hash: String) async throws {
         let data = try Data(contentsOf: Photos.file(hash))
         let encoder = JSONEncoder()

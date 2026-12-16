@@ -59,8 +59,21 @@ struct Notebook: Codable, Equatable {
     var notes: [String: Note] = [:]
     var dirty: Set<String> = []
     private var bases: [String: Note] = [:]
-    // Content hashes point to app-private files. Bytes never enter the notes API.
+    // Content hashes point to app-private files. An empty entry clears the cover.
+    static let removeCover = ""
     var uploads: [String: [String]] = [:]
+
+    func cover(for note: Note) -> String? {
+        guard let pending = uploads[note.id]?.last else { return note.cover }
+        return pending == Self.removeCover ? nil : pending
+    }
+
+    mutating func acknowledgeCoverChange(_ change: String, for id: String) {
+        guard uploads[id]?.first == change else { return }
+        notes[id]?.cover = change == Self.removeCover ? nil : change
+        uploads[id]?.removeFirst()
+        if uploads[id]?.isEmpty == true { uploads[id] = nil }
+    }
 
     func visible(_ state: String = "active", query: String = "") -> [Note] {
         notes.values.filter {
