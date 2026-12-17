@@ -5,6 +5,7 @@ import UIKit
 struct BodyEditor: UIViewRepresentable {
     @Binding var text: String
     @Binding var selection: NSRange
+    @Binding var editing: Bool
     let focus: Bool
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -35,6 +36,9 @@ struct BodyEditor: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: BodyEditor
         init(_ parent: BodyEditor) { self.parent = parent }
+
+        func textViewDidBeginEditing(_ view: UITextView) { parent.editing = true }
+        func textViewDidEndEditing(_ view: UITextView) { parent.editing = false }
 
         func textViewDidChange(_ view: UITextView) {
             parent.selection = view.selectedRange

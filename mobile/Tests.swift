@@ -40,6 +40,25 @@ struct Tests {
         try book.save(note)
         try book.reconcile([])
         precondition(book.notes[note.id] != nil && book.dirty.contains(note.id))
+
+        let previousCover = String(repeating: "a", count: 64)
+        let replacementCover = String(repeating: "b", count: 64)
+        var withCover = result
+        withCover.cover = previousCover
+        var photos = Notebook()
+        try photos.reconcile([withCover])
+        photos.uploads[withCover.id] = [Notebook.removeCover]
+        photos = try JSONDecoder().decode(Notebook.self, from: JSONEncoder().encode(photos))
+        try photos.reconcile([withCover])
+        photos.acknowledgeCoverChange(replacementCover, for: withCover.id)
+        precondition(photos.cover(for: photos.notes[withCover.id]!) == nil)
+        photos.uploads[withCover.id]?.append(replacementCover)
+        photos.acknowledgeCoverChange(Notebook.removeCover, for: withCover.id)
+        precondition(photos.notes[withCover.id]?.cover == nil)
+        precondition(photos.cover(for: photos.notes[withCover.id]!) == replacementCover)
+        photos.acknowledgeCoverChange(replacementCover, for: withCover.id)
+        precondition(photos.notes[withCover.id]?.cover == replacementCover && photos.uploads.isEmpty)
+
         let users = try JSONDecoder().decode(Directory.self, from: Data(
             #"{"me":"owner","users":[{"id":"owner","name":"Owner"},{"id":"second","name":"Second"}]}"#.utf8))
         precondition(users.others.map(\.id) == ["second"])

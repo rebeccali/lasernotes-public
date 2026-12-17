@@ -23,6 +23,7 @@ public class Capture extends UI {
   JSONObject note;
   EditText title, body;
   TextView message;
+  FrameLayout photoArea;
   ImageView cover;
   ImageButton pin;
   Button clearChecked;
@@ -55,21 +56,25 @@ public class Capture extends UI {
     pin.setOnClickListener(v -> option("pinned", !note.optBoolean("pinned")));
     top.addView(pin, new LinearLayout.LayoutParams(dp(48), dp(48)));
     button(top, "Options", this::options);
+    photoArea = new FrameLayout(this);
+    photoArea.setVisibility(View.GONE);
+    page.addView(photoArea, new LinearLayout.LayoutParams(-1, dp(180)));
     cover = new ImageView(this);
     cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
     cover.setContentDescription("Note cover photo");
-    page.addView(cover, new LinearLayout.LayoutParams(-1, dp(180)));
-    page.addOnLayoutChangeListener((v, left, topEdge, right, bottom, ol, ot, or, ob) -> {
-      int available = page.getHeight() - page.getPaddingTop() - page.getPaddingBottom();
-      int height = Math.min(dp(180), Math.max(0, available - dp(280)));
-      if (cover.getLayoutParams().height != height) {
-        cover.post(() -> {
-          ViewGroup.LayoutParams params = cover.getLayoutParams();
-          params.height = height;
-          cover.setLayoutParams(params);
-        });
-      }
-    });
+    photoArea.addView(cover, new FrameLayout.LayoutParams(-1, -1));
+    ImageButton deletePhoto = new ImageButton(this);
+    deletePhoto.setImageResource(android.R.drawable.ic_menu_delete);
+    deletePhoto.setColorFilter(0xff852c22);
+    deletePhoto.setBackground(bg(0xfffaf8f2));
+    deletePhoto.setContentDescription("Delete photo");
+    deletePhoto.setTooltipText("Delete photo");
+    deletePhoto.setOnClickListener(v -> deleteCover());
+    FrameLayout.LayoutParams deletePosition =
+        new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.END);
+    deletePosition.setMargins(dp(4), dp(4), dp(4), dp(4));
+    photoArea.addView(deletePhoto, deletePosition);
+    page.getViewTreeObserver().addOnGlobalLayoutListener(this::resizePhoto);
     title = new EditText(this);
     title.setTextSize(26);
     title.setTypeface(Typeface.SERIF);
@@ -435,8 +440,7 @@ void importPhoto(String id, Uri photo) {
     try (FileOutputStream out = new FileOutputStream(tmp)) {
       out.write(raw);
     }
-    if (!tmp.renameTo(new File(folder, "pending-" + UUID.randomUUID())))
-      throw new IOException("Cannot store photo");
+    Sync.queuePhotoChange(tmp, false);
     runOnUiThread(() -> {
       if (!isDestroyed() && id.equals(note.optString("id")))
         localPhotos();
@@ -451,6 +455,51 @@ void importPhoto(String id, Uri photo) {
     if (tmp != null) tmp.delete();
   }
 }
+void resizePhoto() {
+  if (photoArea.getVisibility() == View.GONE) return;
+  boolean keyboardVisible;
+  WindowInsets insets = page.getRootWindowInsets();
+  if (Build.VERSION.SDK_INT >= 30 && insets != null) {
+    keyboardVisible = insets.isVisible(WindowInsets.Type.ime());
+  } else {
+    Rect visible = new Rect();
+    page.getWindowVisibleDisplayFrame(visible);
+    keyboardVisible = page.getRootView().getHeight() - visible.height() > dp(100);
+  }
+  int available = page.getHeight() - page.getPaddingTop() - page.getPaddingBottom();
+  int height = Math.min(dp(keyboardVisible ? 56 : 180), Math.max(dp(56), available - dp(280)));
+  ViewGroup.LayoutParams params = photoArea.getLayoutParams();
+  if (params.height != height) {
+    params.height = height;
+    photoArea.setLayoutParams(params);
+  }
+}
+void deleteCover() {
+  String id = note.optString("id");
+  Sync.worker.execute(() -> {
+    File staged = null;
+    try {
+      if (Store.get(this, id) == null) return;
+      File folder = Sync.photos(this, id);
+      folder.mkdirs();
+      staged = File.createTempFile("remove-", ".tmp", folder);
+      Sync.queuePhotoChange(staged, true);
+      runOnUiThread(() -> {
+        if (!isDestroyed()) {
+          localPhotos();
+          message.setText("Saved on this phone");
+        }
+      });
+      Sync.start(this);
+    } catch (IOException e) {
+      runOnUiThread(() -> {
+        if (!isDestroyed()) toast("Could not delete this photo");
+      });
+    } finally {
+      if (staged != null) staged.delete();
+    }
+  });
+}
 void display(File file, ImageView view, int size) {
   BitmapFactory.Options o = new BitmapFactory.Options();
   o.inJustDecodeBounds = true;
@@ -463,10 +512,11 @@ void display(File file, ImageView view, int size) {
 void localPhotos() {
   String id = note.optString("id");
   File folder = Sync.photos(this, id);
-  File[] pending = folder.listFiles((d, name) -> name.startsWith("pending-"));
+  File[] pending = Sync.pendingPhotos(folder);
   File file = null;
-  if (pending != null && pending.length > 0) {
-    file = Collections.max(Arrays.asList(pending), Sync.PHOTO_ORDER);
+  if (pending.length > 0) {
+    File latest = pending[pending.length - 1];
+    if (!Sync.removesCover(latest)) file = latest;
   } else {
     String hash = getSharedPreferences("covers", MODE_PRIVATE).getString(id, null);
     if (hash == null) {
@@ -478,7 +528,7 @@ void localPhotos() {
     }
   }
   boolean visible = file != null && file.isFile();
-  cover.setVisibility(visible ? View.VISIBLE : View.GONE);
+  photoArea.setVisibility(visible ? View.VISIBLE : View.GONE);
   if (!visible) {
     cover.setImageDrawable(null);
     return;

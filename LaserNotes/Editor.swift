@@ -19,8 +19,11 @@ struct Editor: View {
     @State private var browse = false
     @State private var cover: UIImage?
     @State private var expanded = false
+    @State private var bodyFocused = false
+    @FocusState private var titleFocused: Bool
 
-    private var hash: String? { library.book.uploads[note.id]?.last ?? note.cover }
+    private var hash: String? { library.book.cover(for: note) }
+    private var coverHeight: CGFloat { titleFocused || bodyFocused ? 56 : 132 }
 
     private func field(_ key: WritableKeyPath<Note, String>) -> Binding<String> {
         Binding(get: { library.book.notes[note.id]?[keyPath: key] ?? note[keyPath: key] },
@@ -32,12 +35,27 @@ struct Editor: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            if let cover {
-                Button { expanded = true } label: {
-                    CoverImage(image: cover)
-                }.accessibilityLabel("Open cover photo")
+            if hash != nil {
+                ZStack(alignment: .topTrailing) {
+                    if let cover {
+                        Button { expanded = true } label: {
+                            CoverImage(image: cover, height: coverHeight)
+                        }.accessibilityLabel("Open cover photo")
+                    }
+                    Button(role: .destructive) {
+                        picked = nil
+                        library.deleteCover(note.id)
+                    } label: {
+                        Label("Delete photo", systemImage: "trash")
+                            .labelStyle(.iconOnly)
+                            .frame(width: 44, height: 44)
+                            .background(.regularMaterial, in: Circle())
+                    }.buttonStyle(.plain)
+                        .padding(4)
+                }.frame(maxWidth: .infinity, alignment: .trailing)
             }
             TextField("Title", text: field(\.title)).font(.system(.title, design: .serif, weight: .bold))
+                .focused($titleFocused)
             HStack {
                 ForEach(Rules.colors, id: \.self) { color in
                     Button { library.edit(note) { $0.color = color } } label: {
@@ -52,7 +70,7 @@ struct Editor: View {
             if reading {
                 rows
             } else {
-                BodyEditor(text: field(\.body), selection: $selection, focus: note.rev.isEmpty)
+                BodyEditor(text: field(\.body), selection: $selection, editing: $bodyFocused, focus: note.rev.isEmpty)
             }
             if Markdown.lines(note.body).contains(where: Markdown.isCheckedTask) {
                 Button("Clear checked items") {
@@ -70,7 +88,10 @@ struct Editor: View {
         .background(Solarized.paper(note.color))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            Button(reading ? "Edit text" : "List view") { reading.toggle() }
+            Button(reading ? "Edit text" : "List view") {
+                reading.toggle()
+                if reading { bodyFocused = false }
+            }
             Button { library.edit(note) { $0.pinned.toggle() } } label: {
                 Image(systemName: note.pinned ? "pin.fill" : "pin")
             }.accessibilityLabel(note.pinned ? "Unpin note" : "Pin note")
@@ -115,9 +136,13 @@ struct Editor: View {
         .onChange(of: picked) { _, item in
             guard let item else { return }
             Task {
-                defer { picked = nil }
-                do { try addPhoto(try await item.loadTransferable(type: Data.self)) }
-                catch { photoError() }
+                defer { if picked == item { picked = nil } }
+                do {
+                    let data = try await item.loadTransferable(type: Data.self)
+                    if picked == item { try addPhoto(data) }
+                } catch {
+                    if picked == item { photoError() }
+                }
             }
         }
         .fileImporter(isPresented: $browse, allowedContentTypes: [.image]) { result in
@@ -271,12 +296,13 @@ struct Editor: View {
 
 private struct CoverImage: View {
     let image: UIImage
+    let height: CGFloat
     var body: some View {
         GeometryReader { proxy in
             Image(uiImage: image).resizable().scaledToFill()
                 .frame(width: proxy.size.width, height: proxy.size.height)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
-        }.frame(height: 132)
+        }.frame(height: height)
     }
 }
 

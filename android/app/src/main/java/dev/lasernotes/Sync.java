@@ -4,6 +4,8 @@ import android.app.job.*;
 import android.content.*;
 import java.io.*;
 import java.net.*;
+import java.nio.file.Files;
+import java.nio.file.attribute.FileTime;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -17,6 +19,27 @@ final class Sync {
   static final String EVENT = "dev.lasernotes.SYNC";
   static File photos(Context c, String id) {
     return new File(new File(c.getFilesDir(), "photos"), id);
+  }
+  static File[] pendingPhotos(File folder) {
+    File[] pending = folder.listFiles((d, name) -> name.startsWith("pending-"));
+    if (pending == null) return new File[0];
+    Arrays.sort(pending, PHOTO_ORDER);
+    return pending;
+  }
+  static boolean removesCover(File change) {
+    return change.getName().startsWith("pending-remove-");
+  }
+  static void queuePhotoChange(File staged, boolean remove) throws IOException {
+    File folder = staged.getParentFile();
+    File[] pending = pendingPhotos(folder);
+    if (pending.length > 0) {
+      long next = pending[pending.length - 1].lastModified() + 1;
+      if (staged.lastModified() < next)
+        Files.setLastModifiedTime(staged.toPath(), FileTime.fromMillis(next));
+    }
+    String prefix = remove ? "pending-remove-" : "pending-";
+    if (!staged.renameTo(new File(folder, prefix + UUID.randomUUID())))
+      throw new IOException("Cannot store photo change");
   }
   static byte[] read(InputStream in, int max) throws IOException {
     try (InputStream source = in; ByteArrayOutputStream out = new ByteArrayOutputStream()) {
@@ -112,10 +135,22 @@ final class Sync {
         if (n.optString("rev").isEmpty())
           continue;
         String id = n.getString("id");
-        File[] queued = photos(c, id).listFiles((d, name) -> name.startsWith("pending-"));
-        if (queued != null) {
-          Arrays.sort(queued, PHOTO_ORDER);
-          for (File f : queued) {
+        File[] queued = pendingPhotos(photos(c, id));
+        int first = 0;
+        for (int i = 0; i < queued.length; i++) {
+          if (removesCover(queued[i])) first = i;
+        }
+        // A deletion supersedes the photo changes queued before it.
+        for (int i = 0; i < first; i++) Files.delete(queued[i].toPath());
+        SharedPreferences covers = c.getSharedPreferences("covers", Context.MODE_PRIVATE);
+        for (int i = first; i < queued.length; i++) {
+          File f = queued[i];
+          if (removesCover(f)) {
+            json(c, "photos/" + id, new JSONObject().put("removeCover", true));
+            if (!covers.edit().putString(id, "").commit())
+              throw new IOException("Cannot save photo deletion");
+            Files.delete(f.toPath());
+          } else {
             JSONObject obj =
                 new JSONObject().put("data", Pair.enc(read(new FileInputStream(f), Rules.photoBytes)));
             String hash = new JSONObject(json(c, "photos/" + id, obj)).getString("id");
@@ -124,7 +159,7 @@ final class Sync {
             File dest = new File(f.getParentFile(), hash);
             if (!f.renameTo(dest))
               throw new IOException("Cannot finalize photo");
-            c.getSharedPreferences("covers", Context.MODE_PRIVATE).edit().putString(id, hash).apply();
+            covers.edit().putString(id, hash).apply();
           }
         }
       }

@@ -671,8 +671,10 @@ function releasePreview() {
 }
 function drawCover() {
   const url = pendingPhoto === undefined ? originalCover : previewUrl;
-  $('photos').replaceChildren(...(url ? [coverImage(url)] : []));
-  $('removePhoto').hidden = !url;
+  const photos = $('photos');
+  photos.querySelector('img')?.remove();
+  if (url) photos.prepend(coverImage(url));
+  photos.hidden = !url;
   $('choosePhoto').textContent = url ? 'Replace photo' : 'Upload photo';
 }
 function selectPhoto(file) {
@@ -690,9 +692,11 @@ $('photo').onchange = () => {
   $('photo').value = '';
 };
 $('removePhoto').onclick = () => {
+  if (saving) return;
   releasePreview();
   pendingPhoto = originalCover ? null : undefined;
   drawCover();
+  $('save').focus({preventScroll: true});
 };
 $('pastePhoto').onclick = async () => {
   const note = editing;

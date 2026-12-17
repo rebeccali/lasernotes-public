@@ -303,7 +303,28 @@ progress::-webkit-progress-value { background: #526854; }
   object-fit: cover;
   margin: -22px -22px 19px;
 }
-#photos .cover { border-radius: 15px 15px 0 0; }
+#photos { position: relative; }
+#photos .cover {
+  display: block;
+  width: 100%;
+  max-height: 260px;
+  margin: 0 0 12px;
+  aspect-ratio: auto;
+  object-fit: cover;
+  border-radius: 15px 15px 0 0;
+}
+#removePhoto {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 4px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: #faf8f2;
+  color: #852c22;
+}
 .card input { accent-color: #364e3c; }
 .card small { display: block; color: #546357; margin-bottom: 9px; }
 
@@ -357,6 +378,7 @@ button[data-move=trash] { color: #852c22; }
   #accountName { max-width: 28vw; }
 }
 @media (max-width: 690px) {
+  #editor:has(#title:focus, #body:focus) #photos .cover { height: 56px; }
   .filters { display: contents; }
   .search-field { flex: 1; }
   nav { order: 1; flex-basis: 100%; }

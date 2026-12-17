@@ -75,7 +75,11 @@
       </section>
       <dialog id="editor" aria-label="Note editor">
         <form id="edit">
-          <div id="photos"></div>
+          <div id="photos" hidden>
+            <button type="button" id="removePhoto" aria-label="Delete photo" title="Delete photo">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>
+            </button>
+          </div>
           <div class="heading">
             <textarea id="title" rows="1" maxlength="512" placeholder="Untitled" aria-label="Title"></textarea>
             <button type="button" id="pinned" aria-label="Pin note" aria-pressed="false" title="Pin note">
@@ -107,7 +111,6 @@
               <button type="button" id="choosePhoto">Upload photo</button>
               <input type="file" id="photo" accept="image/png,image/jpeg,image/webp" hidden>
               <button type="button" id="pastePhoto">Paste photo</button>
-              <button type="button" id="removePhoto">Remove photo</button>
             </div>
           </details>
           <div class="options">

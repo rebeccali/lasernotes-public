@@ -102,6 +102,19 @@ final class Library: ObservableObject {
         }
     }
 
+    func deleteCover(_ id: String) {
+        do {
+            book = try Store.shared().transaction { disk in
+                guard disk.notes[id] != nil else { return }
+                disk.uploads[id] = [Notebook.removeCover]
+            }
+            status = "Saved on this device"
+            schedule()
+        } catch {
+            warning = "Could not delete this photo. Check available device storage."
+        }
+    }
+
     private func refreshWidget() {
         #if os(iOS)
         WidgetCenter.shared.reloadAllTimelines()
@@ -146,15 +159,16 @@ final class Library: ObservableObject {
                     break
                 } catch NotebookError.stale where attempt < 2 { continue }
             }
-            for (id, queue) in book.uploads {
+            for id in book.uploads.keys {
                 guard let note = book.notes[id], !note.rev.isEmpty else { continue }
-                for hash in queue {
-                    try await api.upload(id, hash: hash)
+                while let change = book.uploads[id]?.first {
+                    if change == Notebook.removeCover {
+                        try await api.deleteCover(id)
+                    } else {
+                        try await api.upload(id, hash: change)
+                    }
                     book = try store.transaction { disk in
-                        guard disk.uploads[id]?.first == hash else { throw NotebookError.stale }
-                        disk.notes[id]?.cover = hash
-                        disk.uploads[id]?.removeFirst()
-                        if disk.uploads[id]?.isEmpty == true { disk.uploads[id] = nil }
+                        disk.acknowledgeCoverChange(change, for: id)
                     }
                 }
             }
