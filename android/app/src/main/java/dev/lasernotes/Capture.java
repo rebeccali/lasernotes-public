@@ -582,7 +582,8 @@ void fetchPhotos() {
     } catch (Exception e) {
       runOnUiThread(() -> {
         if (!isDestroyed())
-          message.setText("Showing photos saved on this phone");
+          message.setText(e instanceof Sync.CloudflareFailure
+              ? e.getMessage() : "Showing photos saved on this phone");
       });
     }
   });

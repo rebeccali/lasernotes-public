@@ -25,10 +25,10 @@ final class Library: ObservableObject {
         }
     }
 
-    func connect(address: String, key: String) async throws {
+    func connect(address: String, key: String, accessID: String, accessSecret: String) async throws {
         guard !busy else { throw NotebookError.unavailable }
-        var next = try Pairing(address: address, token: key)
-        if let pairing, pairing.origin != next.origin { throw NotebookError.invalid }
+        var next = try Pairing(address: address, token: key, accessID: accessID, accessSecret: accessSecret)
+        if let pairing { try next.checkAddressChange(from: pairing) }
         busy = true
         defer { busy = false }
         do {
@@ -175,6 +175,8 @@ final class Library: ObservableObject {
             let pending = !book.dirty.isEmpty || !book.uploads.isEmpty
             status = pending ? "Sync pending" : "Synced"
             again = again || pending
+        } catch let error as CloudflareError {
+            status = error.localizedDescription
         } catch NotebookError.unauthorized {
             status = "Connect again to update the pairing key"
         } catch {
@@ -185,8 +187,13 @@ final class Library: ObservableObject {
     func photo(_ note: Note, hash: String) async throws -> Data {
         if let cached = try? Data(contentsOf: Photos.file(hash)) { return cached }
         guard let pairing else { throw NotebookError.unavailable }
-        let data = try await API(pairing: pairing).request("photos/\(note.id)/\(hash)", limit: Rules.photoBytes)
-        _ = try Photos.store(data, expected: hash)
-        return data
+        do {
+            let data = try await API(pairing: pairing).request("photos/\(note.id)/\(hash)", limit: Rules.photoBytes)
+            _ = try Photos.store(data, expected: hash)
+            return data
+        } catch let error as CloudflareError {
+            status = error.localizedDescription
+            throw error
+        }
     }
 }

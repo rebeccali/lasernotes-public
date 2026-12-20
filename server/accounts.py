@@ -2,6 +2,7 @@
 import fcntl
 import hashlib
 import hmac
+import ipaddress
 import json
 from pathlib import Path
 import re
@@ -13,6 +14,48 @@ OWNER = 'owner'
 
 class AccountError(ValueError):
     pass
+
+
+def configured_origins(config):
+    return set(config['origins'] if 'origins' in config else [config['origin']])
+
+
+def valid_origin(value):
+    try:
+        parsed = urlsplit(value)
+        host, port = parsed.hostname, parsed.port
+        if parsed.scheme != 'https' or not host or port in (0, 443):
+            return False
+        if ':' in host:
+            if '%' in host:
+                return False
+            host = f'[{ipaddress.IPv6Address(host).compressed}]'
+        elif not re.fullmatch(r'[a-z0-9_.-]+', host):
+            return False
+        elif re.fullmatch(r'(?:[0-9]+|0x[0-9a-f]*)', host.rstrip('.').rsplit('.', 1)[-1]):
+            host = str(ipaddress.IPv4Address(host))
+        return value == f'https://{host}' + (f':{port}' if port is not None else '')
+    except ValueError:
+        return False
+
+
+def change_origin(data, atomic, action, address):
+    path = data / 'config.json'
+    with (data / 'config.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        config = json.loads(path.read_text())
+        origins = configured_origins(config)
+        if action == 'add-origin':
+            origins.add(address)
+        else:
+            if address not in origins:
+                raise AccountError('Origin is not configured')
+            if len(origins) == 1:
+                raise AccountError('Keep at least one allowed origin')
+            origins.remove(address)
+        config.pop('origin', None)
+        config['origins'] = sorted(origins)
+        atomic(path, json.dumps(config).encode())
 
 
 def accounts(config):
@@ -49,7 +92,7 @@ def change_account(data, atomic, action, user, name=None, *, vault=None, origin=
         if action == 'setup':
             if path.exists() or user != OWNER or not vault or not origin:
                 raise AccountError('Setup creates the initial owner only')
-            config = dict(origin=origin)
+            config = dict(origins=[origin])
             target = config
             users = {}
         else:
@@ -96,15 +139,20 @@ def configure(parser, args, data, atomic):
     if args.action == 'setup':
         if path.exists() or not args.origin or not args.vault:
             parser.error('Provide an existing vault and HTTPS origin for first-time setup')
-        origin = urlsplit(args.origin)
-        if origin.scheme != 'https' or not origin.hostname or origin.username or origin.password or args.origin != 'https://' + origin.netloc:
-            parser.error('Use an HTTPS origin with no path or trailing slash')
         data.mkdir(parents=True, exist_ok=True)
     elif not path.exists():
         parser.error('Run setup first')
+    if args.action == 'setup' or args.action in ('add-origin', 'remove-origin'):
+        address = args.origin if args.action == 'setup' else args.address
+        if not address or not valid_origin(address):
+            parser.error('Use a canonical HTTPS origin with a lowercase host, no path, query, '
+                         'fragment or userinfo, and no default, empty, zero or padded port')
     if args.action == 'serve':
         return json.loads(path.read_text())
     try:
+        if args.action in ('add-origin', 'remove-origin'):
+            change_origin(data, atomic, args.action, address)
+            return
         _, key = change_account(data, atomic, args.action, args.user, args.name,
                                 vault=args.vault, origin=args.origin)
     except AccountError as error:

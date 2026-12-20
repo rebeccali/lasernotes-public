@@ -91,6 +91,8 @@ private struct Connect: View {
     @Environment(\.dismiss) private var dismiss
     @State var address: String
     @State private var key = ""
+    @State private var accessID = ""
+    @State private var accessSecret = ""
     @State private var problem = ""
 
     var body: some View {
@@ -99,18 +101,25 @@ private struct Connect: View {
                 Section {
                     TextField("https://notebook.example", text: $address)
                         .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-                        .disabled(!library.address.isEmpty)
                     SecureField("Pairing key", text: $key)
                 } footer: {
                     Text("Connecting uploads notes and photos saved on this device. Use your own notebook’s HTTPS address.")
+                }
+                Section("Cloudflare Access (optional)") {
+                    TextField("Client ID", text: $accessID)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    SecureField("Client secret", text: $accessSecret)
                 }
                 if !problem.isEmpty { Text(problem) }
                 Button("Connect") {
                     Task {
                         do {
-                            try await library.connect(address: address, key: key)
+                            try await library.connect(address: address, key: key,
+                                                      accessID: accessID, accessSecret: accessSecret)
                             key = ""
                             dismiss()
+                        } catch let error as CloudflareError {
+                            problem = error.localizedDescription
                         } catch NotebookError.wrongAccount {
                             problem = "This device is already paired to another user. Use that user’s key."
                         } catch {

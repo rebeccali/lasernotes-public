@@ -145,9 +145,19 @@ public class Main extends UI {
     key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
     key.setHint("Pairing key");
     box.addView(key);
+    EditText accessId = new EditText(this), accessSecret = new EditText(this);
+    accessId.setSingleLine();
+    accessId.setHint("Cloudflare Access client ID (optional)");
+    box.addView(accessId);
+    accessSecret.setSingleLine();
+    accessSecret.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+    accessSecret.setHint("Cloudflare Access client secret (optional)");
+    box.addView(accessSecret);
+    ScrollView form = new ScrollView(this);
+    form.addView(box);
     new AlertDialog.Builder(this)
         .setTitle("Connect to server")
-        .setView(box)
+        .setView(form)
         .setNegativeButton("Cancel", null)
         .setPositiveButton("Connect",
             (d, w) -> {
@@ -157,9 +167,11 @@ public class Main extends UI {
                 toast("Enter your pairing key");
                 return;
               }
+              String clientId = accessId.getText().toString().trim();
+              String clientSecret = accessSecret.getText().toString().trim();
               Sync.worker.execute(() -> {
                 try {
-                  Pair.save(this, origin, token);
+                  Pair.save(this, origin, token, clientId, clientSecret);
                   Sync.start(this);
                 } catch (Exception e) {
                   runOnUiThread(() -> toast(e.getMessage()));
