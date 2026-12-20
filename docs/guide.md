@@ -110,7 +110,9 @@ In the web notebook, select your name and choose **Install on Android → Downlo
 
 ## Release APKs from GitHub Actions
 
-On pushes to `main`, the **Release Android APK** workflow builds and signs the APK with the existing Android release identity. Each run publishes `LaserNotes.apk` and `LaserNotes.apk.sha256` in a public release tagged `android-<versionCode>-<short SHA>`. If either signing secret is missing, the workflow posts a notice and skips the release.
+On pushes to `main`, the **Release Android APK** workflow builds and signs the APK with the existing Android release identity. The APK is public on GitHub and contains no secrets. Enter the Cloudflare service token and pairing key at runtime. Releases accumulate, one per merge to `main`, with `LaserNotes.apk` and `LaserNotes.apk.sha256` attached to each `android-<versionCode>-<short SHA>` tag. If either signing secret is missing, the workflow posts a notice and skips the release.
+
+To remove an old release, open it on the repository's **Releases** page and select **Delete**.
 
 ### Set the signing secrets
 
@@ -142,7 +144,7 @@ data="$HOME/Library/Application Support/LaserNotes"
 printf '%s\n' 'REPLACE_WITH_64_HEX_DIGITS' > "$data/android-signing.sha256"
 ```
 
-The deploy agent checks GitHub's latest published release every minute, including when the code is already current. It skips an APK whose checksum already matches the copy on disk. For a new APK it checks the SHA-256 and uses `apksigner` to verify the APK signature and compare the signer's certificate with the local fingerprint. It then atomically replaces `LaserNotes.apk` in the data directory. A failed check leaves the previous APK in place and logs the error to `deploy.log`. The signing key stays in Actions and on your signing machine. [Android apksigner reference](https://developer.android.com/tools/apksigner)
+The deploy agent checks GitHub's latest published release at most once every 15 minutes and immediately after a successful code deploy, subject to any GitHub rate-limit backoff. It uses the stored ETag to skip unchanged releases and also skips an APK whose checksum already matches the copy on disk. For a new APK it checks the SHA-256 and uses `apksigner` to verify the APK signature and compare the signer's certificate with the local fingerprint. It then atomically replaces `LaserNotes.apk` in the data directory. A failed check leaves the previous APK in place. The agent writes each new failure to `deploy.log` and logs when checks recover. The signing key stays in Actions and on your signing machine. [Android apksigner reference](https://developer.android.com/tools/apksigner)
 
 ### Verify or roll back
 

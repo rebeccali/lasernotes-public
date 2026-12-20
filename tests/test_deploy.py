@@ -1,3 +1,4 @@
+from email.message import Message
 import hashlib
 import io
 import json
@@ -7,7 +8,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import deploy
@@ -26,6 +27,14 @@ class AndroidRelease(unittest.TestCase):
         (self.data / 'android-signing.sha256').write_text(self.pin + '\n')
         self.apk_url = deploy.RELEASE_DOWNLOADS + 'android-test/' + deploy.APK
         self.checksum_url = self.apk_url + '.sha256'
+        self.etag = '"android-test"'
+        self.now = 10_000
+        for mock in (
+            patch.object(deploy, 'DATA', self.data),
+            patch.object(deploy.time, 'time', side_effect=lambda: self.now),
+        ):
+            mock.start()
+            self.addCleanup(mock.stop)
         self.responses = {
             deploy.LATEST_RELEASE: json.dumps({
                 'tag_name': 'android-test',
@@ -45,7 +54,15 @@ class AndroidRelease(unittest.TestCase):
         self.addCleanup(verifier.stop)
 
     def response(self, request, *, timeout):
-        return io.BytesIO(self.responses[request.full_url])
+        response = io.BytesIO(self.responses[request.full_url])
+        response.headers = {'ETag': self.etag}
+        return response
+
+    def http_error(self, code, headers=None):
+        message = Message()
+        for name, value in (headers or {}).items():
+            message[name] = str(value)
+        return HTTPError(deploy.LATEST_RELEASE, code, '', message, io.BytesIO())
 
     def verify(self, args, **kwargs):
         self.assertEqual(Path(args[-1]).read_bytes(), self.new_apk)
@@ -104,3 +121,74 @@ class AndroidRelease(unittest.TestCase):
         (self.data / 'android-signing.sha256').unlink()
         deploy.update_apk(self.data)
         self.network.assert_not_called()
+
+    def test_release_checks_are_throttled(self):
+        deploy.refresh_apk()
+        self.network.reset_mock()
+        self.now += deploy.RELEASE_INTERVAL - 1
+        deploy.refresh_apk()
+        self.network.assert_not_called()
+        self.now += 1
+        deploy.refresh_apk()
+        self.assertEqual(self.network.call_args_list[0].args[0].full_url, deploy.LATEST_RELEASE)
+
+    def test_etag_not_modified_skips_asset_downloads(self):
+        deploy.refresh_apk()
+        self.network.reset_mock()
+        self.network.side_effect = self.http_error(304)
+        self.now += deploy.RELEASE_INTERVAL
+        deploy.refresh_apk()
+        self.network.assert_called_once()
+        self.assertEqual(self.network.call_args.args[0].get_header('If-none-match'), self.etag)
+        self.verifier.assert_called_once()
+        self.assertEqual(self.apk.read_bytes(), self.new_apk)
+
+    def test_rate_limit_backoff_applies_even_after_deploy(self):
+        cases = (
+            (403, {'X-RateLimit-Reset': self.now + 1800}),
+            (429, {'Retry-After': 1800}),
+        )
+        start = self.now
+        for code, headers in cases:
+            with self.subTest(code=code):
+                self.now = start
+                self.network.reset_mock()
+                self.network.side_effect = self.http_error(code, headers)
+                with patch.object(sys, 'stderr', io.StringIO()):
+                    deploy.refresh_apk()
+                self.network.assert_called_once()
+                self.network.reset_mock()
+                self.network.side_effect = self.response
+                self.now += 1799
+                deploy.refresh_apk(force=True)
+                self.network.assert_not_called()
+                self.now += 1
+                deploy.refresh_apk()
+                self.assertEqual(self.network.call_args_list[0].args[0].full_url, deploy.LATEST_RELEASE)
+                (self.data / 'android-release.json').unlink()
+
+    def test_identical_failures_and_recovery_are_logged_once(self):
+        self.network.side_effect = URLError('unavailable')
+        errors = io.StringIO()
+        output = io.StringIO()
+        with patch.object(sys, 'stderr', errors), patch.object(sys, 'stdout', output):
+            deploy.refresh_apk()
+            self.now += deploy.RELEASE_INTERVAL
+            deploy.refresh_apk()
+            self.network.side_effect = self.response
+            self.now += deploy.RELEASE_INTERVAL
+            deploy.refresh_apk()
+            self.now += deploy.RELEASE_INTERVAL
+            deploy.refresh_apk()
+        self.assertEqual(errors.getvalue().splitlines(),
+                         ['Android APK update failed: <urlopen error unavailable>'])
+        self.assertEqual(output.getvalue().count('Android APK update recovered'), 1)
+
+    def test_successful_deploy_checks_release_immediately(self):
+        deploy.refresh_apk()
+        self.network.reset_mock()
+        with patch.object(deploy, 'git', side_effect=['main', '', 'old', '', 'new', '', '']), \
+                patch.object(deploy, 'test_revision'), patch.object(deploy, 'restart') as restart:
+            deploy.main()
+        restart.assert_called_once()
+        self.assertEqual(self.network.call_args_list[0].args[0].full_url, deploy.LATEST_RELEASE)

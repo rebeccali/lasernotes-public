@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Update a dedicated Mac mini checkout from GitHub's main branch."""
+from email.utils import parsedate_to_datetime
 import hashlib
 from http.client import HTTPException
 import json
@@ -10,7 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,6 +23,7 @@ LATEST_RELEASE = f'https://api.github.com/repos/{REPOSITORY}/releases/latest'
 RELEASE_DOWNLOADS = f'https://github.com/{REPOSITORY}/releases/download/'
 APK = 'LaserNotes.apk'
 MAX_APK = 32 * 1024 * 1024  # Match the web server's download limit.
+RELEASE_INTERVAL = 15 * 60
 
 
 def git(*args):
@@ -51,13 +53,17 @@ def restart():
     raise RuntimeError('The local LaserNotes server failed its health check')
 
 
-def download(url, limit):
-    request = Request(url, headers={'User-Agent': 'LaserNotes-deploy'})
+def download(url, limit, etag=None):
+    headers = {'User-Agent': 'LaserNotes-deploy'}
+    if etag:
+        headers['If-None-Match'] = etag
+    request = Request(url, headers=headers)
     with urlopen(request, timeout=10) as response:
         data = response.read(limit + 1)
+        response_etag = response.headers.get('ETag') if url == LATEST_RELEASE else None
     if not data or len(data) > limit:
         raise ValueError('Empty or oversized release download')
-    return data
+    return data, response_etag
 
 
 def verify_signer(apk, verifier, fingerprint):
@@ -71,7 +77,7 @@ def verify_signer(apk, verifier, fingerprint):
         raise ValueError('APK signing certificate does not match the configured fingerprint')
 
 
-def update_apk(data):
+def update_apk(data, etag=None):
     pin = data / 'android-signing.sha256'
     try:
         fingerprint = pin.read_text(encoding='ascii').strip().lower()
@@ -80,7 +86,14 @@ def update_apk(data):
     if not re.fullmatch(r'[0-9a-f]{64}', fingerprint):
         raise ValueError('Invalid Android signing certificate fingerprint')
 
-    release = json.loads(download(LATEST_RELEASE, 1024 * 1024))
+    try:
+        metadata, release_etag = download(LATEST_RELEASE, 1024 * 1024, etag)
+    except HTTPError as error:
+        if error.code == 304 and etag:
+            error.close()
+            return etag
+        raise
+    release = json.loads(metadata)
     tag = release['tag_name']
     urls = {}
     for name in (APK, APK + '.sha256'):
@@ -89,7 +102,8 @@ def update_apk(data):
                 or not matches[0].startswith(RELEASE_DOWNLOADS)):
             raise ValueError(f'Latest GitHub release is missing a download for {name}')
         urls[name] = matches[0]
-    checksum = download(urls[APK + '.sha256'], 512).decode('ascii').strip()
+    checksum, _ = download(urls[APK + '.sha256'], 512)
+    checksum = checksum.decode('ascii').strip()
     match = re.fullmatch(r'([0-9a-fA-F]{64}) [ *]LaserNotes\.apk', checksum)
     if not match:
         raise ValueError('Invalid APK checksum file')
@@ -102,9 +116,9 @@ def update_apk(data):
     except FileNotFoundError:
         current = b''
     if 0 < len(current) <= MAX_APK and hashlib.sha256(current).hexdigest() == expected:
-        return
+        return release_etag
 
-    raw = download(urls[APK], MAX_APK)
+    raw, _ = download(urls[APK], MAX_APK)
     if hashlib.sha256(raw).hexdigest() != expected:
         raise ValueError('APK SHA-256 checksum mismatch')
     with tempfile.TemporaryDirectory(prefix='apk-', dir=data) as folder:
@@ -113,12 +127,85 @@ def update_apk(data):
         verify_signer(candidate, data / 'apksigner.jar', fingerprint)
         candidate.replace(destination)
     print(f'Installed Android APK from GitHub release {tag}', flush=True)
+    return release_etag
 
 
-def refresh_apk():
+def retry_at(headers, now):
+    deadlines = []
     try:
-        update_apk(DATA)
+        deadlines.append(int(headers.get('X-RateLimit-Reset', '')))
+    except ValueError:
+        pass
+    retry_after = headers.get('Retry-After', '')
+    try:
+        deadlines.append(now + int(retry_after))
+    except ValueError:
+        try:
+            deadlines.append(parsedate_to_datetime(retry_after).timestamp())
+        except (TypeError, ValueError, OverflowError):
+            pass
+    future = [deadline for deadline in deadlines if deadline > now]
+    return max(future, default=now + RELEASE_INTERVAL)
+
+
+def apk_identity():
+    try:
+        stat = (DATA / APK).stat()
+    except FileNotFoundError:
+        return None
+    return [stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns]
+
+
+def check_release(force):
+    if not (DATA / 'android-signing.sha256').exists():
+        return
+    path = DATA / 'android-release.json'
+    try:
+        state = json.loads(path.read_text(encoding='utf-8'))
+    except (FileNotFoundError, ValueError):
+        state = {}
+    if not isinstance(state, dict):
+        state = {}
+    now = time.time()
+    if now < state.get('retry_at', 0):
+        return
+    if not force and now < state.get('last_check', -RELEASE_INTERVAL) + RELEASE_INTERVAL:
+        return
+
+    failure = None
+    state.pop('retry_at', None)
+    state['last_check'] = now
+    try:
+        # A missing or manually replaced APK needs a fresh release check.
+        etag = state.get('etag') if state.get('apk_identity') == apk_identity() else None
+        state['etag'] = update_apk(DATA, etag)
+        state['apk_identity'] = apk_identity()
+    except HTTPError as error:
+        with error:
+            if error.code in (403, 429):
+                headers = error.headers if error.headers is not None else {}
+                state['retry_at'] = retry_at(headers, time.time())
+                failure = f'GitHub release request was rate limited (HTTP {error.code})'
+            else:
+                failure = str(error)
     except (OSError, ValueError, KeyError, TypeError, HTTPException, subprocess.SubprocessError) as error:
+        failure = str(error)
+    previous_failure = state.get('failure')
+    state['failure'] = failure
+    with tempfile.TemporaryDirectory(prefix='release-', dir=DATA) as folder:
+        candidate = Path(folder) / path.name
+        candidate.write_text(json.dumps(state) + '\n', encoding='utf-8')
+        candidate.replace(path)
+    if failure and failure != previous_failure:
+        print(f'Android APK update failed: {failure}', file=sys.stderr, flush=True)
+    elif previous_failure and failure is None:
+        print('Android APK update recovered', flush=True)
+
+
+def refresh_apk(force=False):
+    try:
+        check_release(force)
+    except (OSError, TypeError) as error:
         print(f'Android APK update failed: {error}', file=sys.stderr, flush=True)
 
 
@@ -129,7 +216,7 @@ def deploy():
     git('fetch', '--no-tags', 'origin', 'refs/heads/main')
     target = git('rev-parse', 'FETCH_HEAD')
     if previous == target:
-        return
+        return False
     git('merge-base', '--is-ancestor', previous, target)
     test_revision(target)
     git('merge', '--ff-only', target)
@@ -140,11 +227,15 @@ def deploy():
         restart()
         raise
     print(f'Deployed {target}', flush=True)
+    return True
+
+
+def main():
+    refresh_apk(force=deploy())
 
 
 if __name__ == '__main__':
     try:
-        deploy()
-        refresh_apk()
+        main()
     except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
         sys.exit(f'Deployment failed: {error}')
