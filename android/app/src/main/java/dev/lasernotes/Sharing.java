@@ -32,6 +32,8 @@ final class Sharing {
           if (!user.getString("id").equals(directory.getString("me"))) others.add(user);
         }
         screen.runOnUiThread(() -> show(screen, id, others, selected));
+      } catch (Sync.CloudflareFailure e) {
+        screen.runOnUiThread(() -> screen.message.setText(e.getMessage()));
       } catch (Exception e) {
         screen.runOnUiThread(() -> screen.message.setText(
             e instanceof Sync.Failure && ((Sync.Failure) e).code == 404
@@ -71,6 +73,8 @@ final class Sharing {
                 }
               }
               screen.runOnUiThread(() -> screen.message.setText(enable ? "Note shared" : "Sharing stopped"));
+            } catch (Sync.CloudflareFailure e) {
+              screen.runOnUiThread(() -> screen.message.setText(e.getMessage()));
             } catch (Exception e) {
               screen.runOnUiThread(() -> screen.message.setText("Reopen sharing to check access"));
             }

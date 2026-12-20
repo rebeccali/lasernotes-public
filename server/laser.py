@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Personal Markdown notebook. Run setup once, then serve behind Tailscale."""
+"""Personal Markdown notebook. Run setup once, then serve behind an HTTPS proxy."""
 import argparse
 import base64
 import hashlib
@@ -19,7 +19,7 @@ from threading import RLock
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from accounts import AccountError, OWNER, accounts, change_account, configure
+from accounts import AccountError, OWNER, accounts, change_account, configure, configured_origins
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = Path(os.getenv('LASER_DATA', '~/Library/Application Support/LaserNotes')).expanduser().resolve()
@@ -341,12 +341,12 @@ class Handler(BaseHTTPRequestHandler):
             # Native clients omit Origin. Let revoked bearer keys reach the
             # 401 check below so those devices can prompt for a new key.
             if origin is not None or not auth.startswith('Bearer '):
-                require(origin == ORIGIN, 403, 'Untrusted request origin')
+                require(origin in ORIGINS, 403, 'Untrusted request origin')
         if path == '/api/login' and post:
             now = time.monotonic()
-            FAILURES[:] = [t for t in FAILURES if now - t < 60]
-            require(len(FAILURES) < 10, 429, 'Try again in a minute')
             if not bearer:
+                FAILURES[:] = [t for t in FAILURES if now - t < 60]
+                require(len(FAILURES) < 10, 429, 'Try again in a minute')
                 FAILURES.append(now)
                 raise Error(401, 'Incorrect pairing key')
             for key, (_, expiry) in list(SESSIONS.items()):
@@ -385,7 +385,7 @@ class Handler(BaseHTTPRequestHandler):
                 asset, kind = ('users.html', 'text/html; charset=utf-8') if path == '/users' else ('users.js', 'text/javascript')
                 return self.reply(200, (ROOT / 'web' / asset).read_bytes(), kind)
             require(path == '/api/users', 404, 'Unknown endpoint')
-            require(self.headers.get('Origin') == ORIGIN, 403, 'Untrusted request origin')
+            require(self.headers.get('Origin') in ORIGINS, 403, 'Untrusted request origin')
             obj = self.read_object(4096)
             with STORE_LOCK:
                 # Another request may have rotated the key while the body arrived.
@@ -393,7 +393,7 @@ class Handler(BaseHTTPRequestHandler):
                 result = manage_account(obj)
             return self.reply(200, result)
         if post and path == '/api/check-updates':
-            require(self.headers.get('Origin') == ORIGIN, 403, 'Untrusted request origin')
+            require(self.headers.get('Origin') in ORIGINS, 403, 'Untrusted request origin')
             require(SESSIONS.get(sid) == (user, expiry) and expiry > time.monotonic(), 401, 'Pair this browser')
             require(user == OWNER, 403, 'Only the server owner can deploy updates')
             require(os.getenv('LASER_AUTO_DEPLOY') == '1', 503,
@@ -471,17 +471,20 @@ class Server(ThreadingHTTPServer):
 if __name__ == '__main__':
     os.umask(0o077)
     p = argparse.ArgumentParser()
-    p.add_argument('action', choices=['setup', 'serve', 'add-user', 'set-name', 'rotate-key'])
+    p.add_argument('action', choices=['setup', 'serve', 'add-user', 'set-name', 'rotate-key', 'add-origin', 'remove-origin'])
+    p.add_argument('address', nargs='?', help='Canonical HTTPS origin to add or remove')
     p.add_argument('--vault', type=Path, help='Existing vault root')
     p.add_argument('--origin', help='Exact HTTPS origin seen by the browser')
     p.add_argument('--port', type=int, default=8731)
     p.add_argument('--user', default=OWNER, help='Account ID (defaults to owner)')
     p.add_argument('--name', help='Display name shown to other users')
     a = p.parse_args()
+    if a.address is not None and a.action not in ('add-origin', 'remove-origin'):
+        p.error('An address argument is only used with add-origin and remove-origin')
     config = configure(p, a, DATA, atomic)
     if a.action == 'serve':
         USERS = accounts(config)
-        ORIGIN = config['origin']
+        ORIGINS = configured_origins(config)
         if not all(Path(item['vault']).is_dir() for item in USERS.values()):
             p.error('Vault folder unavailable')
         Server(('127.0.0.1', a.port), Handler).serve_forever()

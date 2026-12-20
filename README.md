@@ -18,6 +18,8 @@ To connect a device, get the server’s HTTPS address and your own pairing key f
 
 If your server uses Tailscale, install it on each device you’ll use and sign in with an account that can access the server. [Download Tailscale](https://tailscale.com/download)
 
+To reach the same notebook through Cloudflare Tunnel and Access, follow the [Cloudflare Access setup guide](docs/cloudflare.md).
+
 ## iPhone
 
 Requires iOS 17 or later. If your server uses Tailscale, keep Tailscale connected on your iPhone while pairing or syncing.

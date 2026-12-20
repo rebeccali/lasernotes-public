@@ -103,6 +103,36 @@ struct Tests {
             do { _ = try Pairing(address: invalid, token: "test"); fatalError("Invalid origin accepted") }
             catch NotebookError.invalid {}
         }
+        let legacy = Data(#"{"origin":"https://notes.example.com/api","key":"test","account":"owner"}"#.utf8)
+        let oldPairing = try JSONDecoder().decode(Pairing.self, from: legacy)
+        precondition(oldPairing.accessID == nil && oldPairing.accessSecret == nil)
+        let protected = try Pairing(address: "https://notes.example.com", token: "test",
+                                    accessID: " client-id ", accessSecret: " client-secret ")
+        let stored = try JSONDecoder().decode(Pairing.self, from: JSONEncoder().encode(protected))
+        precondition(stored.accessID == "client-id" && stored.accessSecret == "client-secret")
+        try protected.checkAddressChange(from: pairing)
+        do {
+            _ = try Pairing(address: "https://notes.example.com", token: "test", accessID: "client-id")
+            fatalError("Incomplete service token accepted")
+        } catch CloudflareError.invalidCredentials {}
+        do {
+            let other = try Pairing(address: "https://elsewhere.example.com", token: "another-key")
+            try other.checkAddressChange(from: protected)
+            fatalError("Address change with a different key accepted")
+        } catch CloudflareError.addressChange {}
+
+        func response(_ code: Int, _ headers: [String: String]) -> CloudflareError? {
+            let response = HTTPURLResponse(url: protected.origin, statusCode: code,
+                                           httpVersion: nil, headerFields: headers)!
+            return CloudflareError.responseError(response)
+        }
+        precondition(response(401, ["Content-Type": "text/html; charset=utf-8"]) == .refused)
+        precondition(response(403, ["Content-Type": "text/html"]) == .refused)
+        precondition(response(502, ["Content-Type": "text/html"]) == .unreachable)
+        precondition(response(401, ["Content-Type": "application/json"]) == nil)
+        precondition(response(503, ["Content-Type": "application/json"]) == nil)
+        precondition(response(302, ["Location": "//example.cloudflareaccess.com/cdn-cgi/access/login"]) == .refused)
+        precondition(response(302, ["Location": "https://example.cloudflareaccess.com.example.com/"]) == nil)
         print("Notebook storage, conflicts, editing and pairing checks passed")
     }
 }

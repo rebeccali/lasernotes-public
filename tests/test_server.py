@@ -17,6 +17,10 @@ sys.path.insert(0, str(ROOT / 'server'))
 import laser
 
 
+TAILSCALE = "https://mini.test"
+CLOUDFLARE = "https://notes.example.com"
+
+
 class Notebook(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -31,7 +35,7 @@ class Notebook(unittest.TestCase):
                                      key_hash=laser.digest(self.token.encode()))}
         laser.SESSIONS.clear()
         laser.FAILURES.clear()
-        laser.ORIGIN = 'https://mini.test'
+        laser.ORIGINS = {TAILSCALE, CLOUDFLARE}
         self.s = laser.Server(('127.0.0.1', 0), laser.Handler)
         threading.Thread(target=self.s.serve_forever, daemon=True).start()
         self.addCleanup(self.s.server_close)
@@ -61,20 +65,86 @@ class Notebook(unittest.TestCase):
 
     def test_browser_pairing_and_csrf(self):
         self.assertEqual(401, self.request('/api/notes', auth=False)[0])
-        code, _, cookie = self.request('/api/login', {}, headers={'Origin': laser.ORIGIN})
+        code, _, cookie = self.request('/api/login', {}, headers={'Origin': TAILSCALE})
         self.assertEqual(200, code)
         for flag in ('HttpOnly', 'SameSite=Strict', 'Secure'):
             self.assertIn(flag, cookie)
         h = {'Cookie': cookie.split(';')[0], 'Origin': 'https://other.test'}
         self.assertEqual(403, self.request('/api/notes', self.note, False, h)[0])
-        h['Origin'] = laser.ORIGIN
+        h['Origin'] = TAILSCALE
         self.assertEqual(200, self.request('/api/notes', self.note, False, h)[0])
         self.assertEqual(200, self.request('/api/logout', {}, False, h)[0])
         self.assertEqual(401, self.request('/api/notes', auth=False, headers=h)[0])
 
+    def test_multiple_origins_and_native_auth(self):
+        for origin in (TAILSCALE, CLOUDFLARE):
+            note = dict(self.note, id=str(uuid.uuid4()))
+            code, _, cookie = self.request('/api/login', {}, headers={'Origin': origin})
+            self.assertEqual(200, code)
+            session = {'Origin': origin, 'Cookie': cookie.split(';')[0]}
+            self.assertEqual(200, self.request('/api/notes', note, False, session)[0])
+            with patch.dict(os.environ, LASER_AUTO_DEPLOY='0'):
+                self.assertEqual(503, self.request('/api/check-updates', {}, False, session)[0])
+            self.assertEqual(403, self.request('/api/users', {}, False, {**session, 'Origin': ''})[0])
+        for origin in ('', 'null', 'https://elsewhere.test'):
+            self.assertEqual(403, self.request('/api/notes', self.note, headers={'Origin': origin})[0])
+        self.assertEqual(200, self.request('/api/notes', self.note)[0])
+        self.assertEqual(401, self.request('/api/notes', self.note, headers={'Authorization': 'Bearer revoked'})[0])
+
+    def test_login_rate_limit_applies_only_to_wrong_keys(self):
+        path = '/api/login'
+        bad = {'Origin': CLOUDFLARE, 'Authorization': 'Bearer wrong'}
+        for _ in range(10):
+            self.assertEqual(401, self.request(path, {}, headers=bad)[0])
+        self.assertEqual(429, self.request(path, {}, headers=bad)[0])
+        self.assertEqual(200, self.request(path, {}, headers={'Origin': TAILSCALE})[0])
+
+    def test_origin_config_cli(self):
+        config = laser.DATA / 'config.json'
+        legacy = dict(laser.USERS['owner'], origin=TAILSCALE)
+        config.write_text(json.dumps(legacy))
+        self.assertEqual({TAILSCALE}, laser.configured_origins(legacy))
+
+        def cli(*args):
+            return subprocess.run([sys.executable, str(ROOT / 'server/laser.py'), *args],
+                                  env={**os.environ, 'LASER_DATA': str(laser.DATA)},
+                                  capture_output=True, text=True)
+
+        for invalid in ('http://notes.example.com', 'https://Notes.example.com',
+                        CLOUDFLARE + '/', CLOUDFLARE + '?', CLOUDFLARE + '#',
+                        CLOUDFLARE + ':443', CLOUDFLARE + ':0', CLOUDFLARE + ':08443',
+                        CLOUDFLARE + ':', CLOUDFLARE + ':65536', 'https://::1',
+                        'https://[::1]extra', 'https://user@notes.example.com'):
+            for action in ('add-origin', 'remove-origin'):
+                with self.subTest(action=action, invalid=invalid):
+                    result = cli(action, invalid)
+                    self.assertNotEqual(0, result.returncode)
+                    self.assertIn('canonical HTTPS origin', result.stderr)
+        self.assertEqual(legacy, json.loads(config.read_text()))
+
+        ipv6 = 'https://[::1]:8443'
+        for origin in (CLOUDFLARE, ipv6):
+            result = cli('add-origin', origin)
+            self.assertEqual(0, result.returncode, result.stderr)
+        updated = json.loads(config.read_text())
+        self.assertNotIn('origin', updated)
+        self.assertEqual({TAILSCALE, CLOUDFLARE, ipv6}, laser.configured_origins(updated))
+        self.assertEqual(laser.accounts(legacy), laser.accounts(updated))
+        self.assertEqual(0, cli('remove-origin', ipv6).returncode)
+        result = cli('remove-origin', ipv6)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('Origin is not configured', result.stderr)
+        self.assertEqual(0, cli('remove-origin', CLOUDFLARE).returncode)
+        self.assertEqual([TAILSCALE], json.loads(config.read_text())['origins'])
+
+        config.unlink()
+        result = cli('setup', '--vault', str(self.vault), '--origin', TAILSCALE)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual([TAILSCALE], json.loads(config.read_text())['origins'])
+
     def test_update_check_requires_paired_browser_and_starts_deploy_agent(self):
         path = '/api/check-updates'
-        origin = {'Origin': laser.ORIGIN}
+        origin = {'Origin': TAILSCALE}
         code, _, cookie = self.request('/api/login', {}, headers=origin)
         self.assertEqual(200, code)
         session = {**origin, 'Cookie': cookie.split(';')[0]}
@@ -100,7 +170,7 @@ class Notebook(unittest.TestCase):
         (laser.DATA / 'LaserNotes.apk').write_bytes(apk)
         self.assertEqual((200, apk, None), self.request(path))
         self.assertEqual(401, self.request(path, auth=False)[0])
-        _, _, cookie = self.request('/api/login', {}, headers={'Origin': laser.ORIGIN})
+        _, _, cookie = self.request('/api/login', {}, headers={'Origin': TAILSCALE})
         self.assertEqual((200, apk, None), self.request(path, auth=False,
                          headers={'Cookie': cookie.split(';')[0]}))
         conn = http.client.HTTPConnection('127.0.0.1', self.s.server_port)
@@ -189,23 +259,23 @@ class Notebook(unittest.TestCase):
                                                                {'id': 'second', 'name': 'Second'}]})
         self.request('/api/notes', self.note)
         for headers, expected in [({}, 1), (self.second, 0)]:
-            code, _, cookie = self.request('/api/login', {}, headers={**headers, 'Origin': laser.ORIGIN})
+            code, _, cookie = self.request('/api/login', {}, headers={**headers, 'Origin': TAILSCALE})
             self.assertEqual(200, code)
-            session = {'Cookie': cookie.split(';')[0], 'Origin': laser.ORIGIN}
+            session = {'Cookie': cookie.split(';')[0], 'Origin': TAILSCALE}
             self.assertEqual(expected, len(self.request('/api/notes', auth=False, headers=session)[1]))
         self.assertEqual(403, self.request('/api/check-updates', {}, False, session)[0])
         self.assertEqual(401, self.request('/api/notes', self.note, False, {**session, 'X-Laser-User': 'owner'})[0])
         self.assertEqual(401, self.request('/api/users', headers={**session, 'Authorization': 'Bearer bad'})[0])
 
     def browser(self, key):
-        headers = {'Authorization': 'Bearer ' + key, 'Origin': laser.ORIGIN}
+        headers = {'Authorization': 'Bearer ' + key, 'Origin': TAILSCALE}
         code, _, cookie = self.request('/api/login', {}, headers=headers)
         self.assertEqual(200, code)
-        return {'Cookie': cookie.split(';')[0], 'Origin': laser.ORIGIN}
+        return {'Cookie': cookie.split(';')[0], 'Origin': TAILSCALE}
 
     def owner_browser(self):
         self.config = laser.DATA / 'config.json'
-        self.config.write_text(json.dumps(dict(laser.USERS['owner'], origin=laser.ORIGIN)))
+        self.config.write_text(json.dumps(dict(laser.USERS['owner'], origin=TAILSCALE)))
         return self.browser(self.token)
 
     def test_user_controls_require_owner_browser(self):
@@ -222,10 +292,10 @@ class Notebook(unittest.TestCase):
         original = self.config.read_bytes()
         rotate = dict(action='rotate-key', user='owner')
         for headers, status in [
-            ({'Origin': laser.ORIGIN}, 401),
+            ({'Origin': TAILSCALE}, 401),
             ({'Cookie': owner['Cookie']}, 403),
             ({**owner, 'Origin': 'https://other.test'}, 403),
-            ({'Origin': laser.ORIGIN, 'Authorization': 'Bearer ' + self.token}, 403),
+            ({'Origin': TAILSCALE, 'Authorization': 'Bearer ' + self.token}, 403),
             (guest, 403),
             ({**guest, 'X-Laser-User': 'owner'}, 401),
         ]:
@@ -398,7 +468,7 @@ class Notebook(unittest.TestCase):
     def test_legacy_config_add_user_rotate_and_separate_backups(self):
         config = laser.DATA / 'config.json'
         primary = laser.USERS['owner']
-        config.write_text(json.dumps(dict(vault=primary['vault'], key_hash=primary['key_hash'], origin=laser.ORIGIN)))
+        config.write_text(json.dumps(dict(vault=primary['vault'], key_hash=primary['key_hash'], origin=TAILSCALE)))
         env = {**os.environ, 'LASER_DATA': str(laser.DATA)}
         def cli(*args):
             return subprocess.run([sys.executable, str(ROOT / 'server/laser.py'), *args],

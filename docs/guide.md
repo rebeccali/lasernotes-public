@@ -6,6 +6,8 @@
 
 The server runs Python 3.9 or newer. The included installer and automatic updater use macOS LaunchAgents. For this setup, install Git and Tailscale and clone the project outside the vault using the account that owns the vault. Connect your devices to the same Tailscale network and restrict access to the server’s HTTPS port to your account.
 
+To add a browser and mobile access route alongside Tailscale, see [Cloudflare Tunnel and Access](cloudflare.md).
+
 Run these steps once from the project folder on the server. Skip them when adding a phone to an existing notebook.
 
 1. Run `tailscale serve --bg 8731` and copy the HTTPS origin it prints. This uses the default HTTPS route on this machine. If it already hosts another service there, configure a dedicated HTTPS port, for example `tailscale serve --bg --https=8443 8731`, and include that port in the origin. [Tailscale Serve CLI](https://tailscale.com/docs/reference/tailscale-cli/serve)

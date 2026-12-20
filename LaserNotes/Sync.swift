@@ -6,8 +6,10 @@ struct Pairing: Codable {
     let origin: URL
     let key: String
     var account: String?
+    let accessID: String?
+    let accessSecret: String?
 
-    init(address: String, token: String) throws {
+    init(address: String, token: String, accessID: String = "", accessSecret: String = "") throws {
         let input = address.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let parts = URLComponents(string: input), parts.scheme == "https",
@@ -15,6 +17,13 @@ struct Pairing: Codable {
               ["", "/"].contains(parts.path), parts.query == nil, parts.fragment == nil,
               let url = parts.url, !trimmed.isEmpty, trimmed.utf8.allSatisfy({ (33...126).contains($0) })
         else { throw NotebookError.invalid }
+        let id = accessID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let secret = accessSecret.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard id.isEmpty == secret.isEmpty, [id, secret].allSatisfy({
+            $0.utf8.allSatisfy { (33...126).contains($0) }
+        }) else { throw CloudflareError.invalidCredentials }
+        self.accessID = id.isEmpty ? nil : id
+        self.accessSecret = secret.isEmpty ? nil : secret
         origin = url.appendingPathComponent("api")
         key = trimmed
     }
@@ -34,9 +43,13 @@ struct Pairing: Codable {
         return try JSONDecoder().decode(Self.self, from: data)
     }
 
+    func checkAddressChange(from old: Pairing) throws {
+        guard old.origin == origin || old.key == key else { throw CloudflareError.addressChange }
+    }
+
     func save() throws {
         if let old = try Self.load() {
-            guard old.origin == origin else { throw NotebookError.invalid }
+            try checkAddressChange(from: old)
             guard (old.account ?? "owner") == (account ?? "owner") else { throw NotebookError.wrongAccount }
         }
         let attributes: [String: Any] = [
@@ -48,6 +61,32 @@ struct Pairing: Codable {
             let item = Self.query.merging(attributes) { _, new in new }
             guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else { throw NotebookError.unavailable }
         } else if status != errSecSuccess { throw NotebookError.unavailable }
+    }
+}
+
+enum CloudflareError: LocalizedError {
+    case invalidCredentials, addressChange, refused, unreachable
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidCredentials: return "Enter a valid Cloudflare Access client ID and secret, or leave both blank."
+        case .addressChange: return "Use the same pairing key when changing the address of this notebook."
+        case .refused: return "Cloudflare Access refused the app. Check the service token."
+        case .unreachable: return "Server unreachable through Cloudflare."
+        }
+    }
+
+    static func responseError(_ response: HTTPURLResponse) -> Self? {
+        let code = response.statusCode
+        let html = response.mimeType?.lowercased() == "text/html"
+        if html && (code == 401 || code == 403) { return .refused }
+        if html && (500..<600).contains(code) { return .unreachable }
+        if (300..<400).contains(code), let location = response.value(forHTTPHeaderField: "Location"),
+           let host = URL(string: location, relativeTo: response.url)?.host?.lowercased(),
+           host.hasSuffix(".cloudflareaccess.com") {
+            return .refused
+        }
+        return nil
     }
 }
 
@@ -78,6 +117,10 @@ struct API {
         var request = URLRequest(url: pairing.origin.appendingPathComponent(path), timeoutInterval: 20)
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("Bearer " + pairing.key, forHTTPHeaderField: "Authorization")
+        if let id = pairing.accessID, let secret = pairing.accessSecret {
+            request.setValue(id, forHTTPHeaderField: "CF-Access-Client-Id")
+            request.setValue(secret, forHTTPHeaderField: "CF-Access-Client-Secret")
+        }
         if let account = pairing.account {
             request.setValue(account, forHTTPHeaderField: "X-Laser-User")
         }
@@ -88,6 +131,7 @@ struct API {
         }
         let (bytes, response) = try await Self.session.bytes(for: request)
         guard let http = response as? HTTPURLResponse else { throw NotebookError.invalid }
+        if let error = CloudflareError.responseError(http) { throw error }
         switch http.statusCode {
         case 200: break
         case 401: throw NotebookError.unauthorized

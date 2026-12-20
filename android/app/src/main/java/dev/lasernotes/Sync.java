@@ -60,11 +60,24 @@ final class Sync {
       this.code = code;
     }
   }
-  static byte[] call(Context c, String path, JSONObject data, int limit) throws Exception {
-    return call(Pair.origin(c), Pair.token(c), Pair.prefs(c).getString("account", "owner"), path, data, limit);
+  static final class CloudflareFailure extends Failure {
+    CloudflareFailure(int code, String message) {
+      super(code, message);
+    }
   }
-  static byte[] call(String origin, String token, String account, String path, JSONObject data, int limit)
-      throws Exception {
+  static byte[] call(Context c, String path, JSONObject data, int limit) throws Exception {
+    String origin, token, account, accessId, accessSecret;
+    synchronized (Pair.class) {
+      origin = Pair.origin(c);
+      token = Pair.read(c, "token");
+      account = Pair.prefs(c).getString("account", "owner");
+      accessId = Pair.read(c, "accessId");
+      accessSecret = Pair.read(c, "accessSecret");
+    }
+    return call(origin, token, account, accessId, accessSecret, path, data, limit);
+  }
+  static byte[] call(String origin, String token, String account, String accessId,
+      String accessSecret, String path, JSONObject data, int limit) throws Exception {
     HttpsURLConnection conn =
         (HttpsURLConnection) new URL(origin + "/api/" + path).openConnection();
     try {
@@ -74,6 +87,10 @@ final class Sync {
       conn.setRequestProperty("Authorization", "Bearer " + token);
       if (account != null)
         conn.setRequestProperty("X-Laser-User", account);
+      if (!accessId.isEmpty() && !accessSecret.isEmpty()) {
+        conn.setRequestProperty("CF-Access-Client-Id", accessId);
+        conn.setRequestProperty("CF-Access-Client-Secret", accessSecret);
+      }
       if (data != null) {
         conn.setRequestMethod("POST");
         conn.setDoOutput(true);
@@ -85,6 +102,14 @@ final class Sync {
         }
       }
       int code = conn.getResponseCode();
+      String type = conn.getContentType();
+      boolean html = type != null && "text/html".equalsIgnoreCase(type.split(";", 2)[0].trim());
+      if ((html && (code == 401 || code == 403)) ||
+          (code >= 300 && code < 400 && accessRedirect(conn))) {
+        throw new CloudflareFailure(code, "Cloudflare Access refused the app. Check the service token.");
+      }
+      if (html && code >= 500 && code < 600)
+        throw new CloudflareFailure(code, "Server unreachable through Cloudflare (HTTP " + code + ")");
       if (code != 200) {
         String msg = "Server returned " + code;
         InputStream err = conn.getErrorStream();
@@ -99,6 +124,17 @@ final class Sync {
       return read(conn.getInputStream(), limit);
     } finally {
       conn.disconnect();
+    }
+  }
+  private static boolean accessRedirect(HttpsURLConnection conn) {
+    String location = conn.getHeaderField("Location");
+    if (location == null)
+      return false;
+    try {
+      String host = conn.getURL().toURI().resolve(new URI(location)).getHost();
+      return host != null && host.toLowerCase(Locale.ROOT).endsWith(".cloudflareaccess.com");
+    } catch (URISyntaxException ignored) {
+      return false;
     }
   }
   static String json(Context c, String path, JSONObject obj) throws Exception {

@@ -28,6 +28,8 @@ struct SharingView: View {
                                         do {
                                             try await library.share(noteID, with: person.id, enabled: !shared)
                                             message = nil
+                                        } catch let error as CloudflareError {
+                                            message = error.localizedDescription
                                         } catch {
                                             message = "Couldn’t confirm the change. Reopen sharing to check access."
                                         }
@@ -49,6 +51,8 @@ struct SharingView: View {
             .task {
                 do {
                     people = try await library.people(for: noteID)
+                } catch let error as CloudflareError {
+                    message = error.localizedDescription
                 } catch NotebookError.legacyServer {
                     message = "This server needs an update to support sharing."
                 } catch {
