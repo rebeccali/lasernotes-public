@@ -28,6 +28,7 @@ function screen(paired) {
     notes = [];
     $('cards').replaceChildren();
     $('accountTools').open = false;
+    $('accountTools').querySelectorAll('.install-help').forEach(help => { help.open = false; });
     $('initial').textContent = $('accountName').textContent = '';
   }
   $('pair').hidden = paired;
@@ -82,7 +83,7 @@ accountTools.addEventListener('keydown', event => {
   }
 });
 accountTools.querySelector('.account-actions').onclick = event => {
-  if (event.target.closest('button, a')) accountTools.open = false;
+  if (event.target.closest('button, a[download]')) accountTools.open = false;
 };
 $('manageUsers').onclick = () => {
   if (!editing || dismiss()) location.assign('/users');
