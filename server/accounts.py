@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import re
 import secrets
+import time
 from urllib.parse import urlsplit
 
 OWNER = 'owner'
@@ -62,6 +63,8 @@ def accounts(config):
     # Old installations keep the original paths, key hash and deterministic note IDs.
     primary = dict(vault=config['vault'], key_hash=config['key_hash'],
                    name=config.get('name', 'Owner'))
+    if 'device_hashes' in config:
+        primary['device_hashes'] = config['device_hashes']
     return {OWNER: primary, **config.get('users', {})}
 
 
@@ -82,6 +85,31 @@ def new_vault(data, user, vault, users):
         raise AccountError('New users need an empty LaserNotes folder')
     folder.mkdir(parents=True, exist_ok=True)
     return str(folder)
+
+
+def live_invites(config, now):
+    return {uid: invite for uid, invite in config.get('invites', {}).items()
+            if invite['expiry'] > now}
+
+
+def redeem_invite(data, atomic, token):
+    path = data / 'config.json'
+    hashed = hashlib.sha256(token.encode()).hexdigest()
+    with (data / 'config.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        config = json.loads(path.read_text())
+        invites = live_invites(config, time.time())
+        user = next((uid for uid, invite in invites.items()
+                     if hmac.compare_digest(hashed, invite['hash'])), None)
+        if user is None:
+            return None
+        del invites[user]
+        target = config if user == OWNER else config['users'][user]
+        key = secrets.token_urlsafe(32)
+        target.setdefault('device_hashes', []).append(hashlib.sha256(key.encode()).hexdigest())
+        config['invites'] = invites
+        atomic(path, json.dumps(config).encode())
+        return config, user, key
 
 
 def change_account(data, atomic, action, user, name=None, *, vault=None, origin=None, owner_hash=None):
@@ -107,12 +135,24 @@ def change_account(data, atomic, action, user, name=None, *, vault=None, origin=
                     raise AccountError('That user ID already exists.')
                 target = {}
                 config.setdefault('users', {})[user] = target
-            elif action in ('set-name', 'rotate-key'):
+            elif action in ('set-name', 'rotate-key', 'create-invite'):
                 if user not in users:
                     raise AccountError('Unknown user')
                 target = config if user == OWNER else config['users'][user]
             else:
                 raise AccountError('Unknown account action')
+
+        if action in ('create-invite', 'rotate-key'):
+            now = time.time()
+            invites = config['invites'] = live_invites(config, now)
+            if action == 'create-invite':
+                token = secrets.token_urlsafe(32)
+                invites[user] = dict(hash=hashlib.sha256(token.encode()).hexdigest(),
+                                     expiry=now + 86400)
+                atomic(path, json.dumps(config).encode())
+                return config, token
+            invites.pop(user, None)
+            target.pop('device_hashes', None)
 
         if action == 'set-name' and name is None:
             raise AccountError('Provide a display name')

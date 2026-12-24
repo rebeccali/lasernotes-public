@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Manage users · LaserNotes</title>
     <link rel="stylesheet" href="/style.css">
+    <script defer src="/qrcode.js"></script>
     <script type="module" src="/users.js"></script>
   </head>
   <body>
@@ -51,17 +52,24 @@
         </form>
       </dialog>
 
-      <dialog id="keyDialog" aria-labelledby="keyTitle">
-        <h2 id="keyTitle"></h2>
-        <p><strong>This key is shown only once.</strong> It opens the entire notebook.</p>
-        <p id="keyInfo"></p>
-        <label>Server address <input id="address" readonly></label>
-        <label>Pairing key <input id="pairingKey" readonly autocomplete="off" spellcheck="false"></label>
+      <dialog id="inviteDialog" aria-labelledby="inviteTitle">
+        <h2 id="inviteTitle"></h2>
+        <p>Expires in 24 hours, works once. Share it privately.</p>
+        <canvas id="inviteQr" role="img" aria-label="QR code for the invite link"></canvas>
+        <label>Invite link <input id="inviteLink" readonly autocomplete="off" spellcheck="false"></label>
         <div class="options">
-          <button id="copyKey">Copy key</button>
-          <button class="primary" id="done">I saved it</button>
+          <button id="copyInvite" autofocus>Copy link</button>
+          <button id="shareInvite" hidden>Share</button>
+          <button class="primary" id="closeInvite">Done</button>
         </div>
-        <p id="copyStatus" role="status"></p>
+        <p id="inviteStatus" role="status"></p>
+      </dialog>
+
+      <dialog id="ownerRotated" aria-labelledby="ownerRotatedTitle">
+        <h2 id="ownerRotatedTitle">Your devices were signed out</h2>
+        <p>Sign back in here to make new invite links for your other devices.</p>
+        <button class="primary" id="signBackIn">Sign back in</button>
+        <p id="signBackInStatus" role="alert"></p>
       </dialog>
     </main>
   </body>

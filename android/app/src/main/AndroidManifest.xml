@@ -4,10 +4,16 @@
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
   <application android:label="LaserNotes" android:icon="@drawable/logo" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@style/AppTheme">
-    <activity android:name=".Main" android:exported="true" android:windowSoftInputMode="adjustResize">
+    <activity android:name=".Main" android:exported="true" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize">
       <intent-filter>
         <action android:name="android.intent.action.MAIN"/>
         <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <category android:name="android.intent.category.BROWSABLE"/>
+        <data android:scheme="lasernotes" android:host="pair"/>
       </intent-filter>
     </activity>
     <activity android:name=".Capture" android:exported="false" android:windowSoftInputMode="adjustResize"/>

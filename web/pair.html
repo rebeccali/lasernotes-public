@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Pair this device · LaserNotes</title>
+    <link rel="stylesheet" href="/style.css">
+    <script type="module" src="/pair.js"></script>
+  </head>
+  <body>
+    <header><a class="brand" href="/">Laser<span>Notes</span></a></header>
+    <main id="invitePair">
+      <h1>Pair this device</h1>
+      <p>Choose where to use your LaserNotes invite. It expires in 24 hours and works once.</p>
+      <div id="pairChoices" hidden>
+        <button class="primary" id="pairBrowser">Use in this browser</button>
+        <a class="pairSecondary" id="pairApp">Open in the LaserNotes app</a>
+        <div class="olderAppChoice">
+          <button class="pairSecondary" id="pairOlder">Show a key for an older app</button>
+        </div>
+      </div>
+      <p id="pairStatus" role="status"></p>
+      <section id="olderApp" aria-labelledby="olderAppTitle" hidden>
+        <h2 id="olderAppTitle" tabindex="-1">Connect an older app</h2>
+        <p>Enter these in the app’s Connect form. This key won’t be shown again.</p>
+        <label for="olderAddress">Server address</label>
+        <div class="pairField">
+          <input id="olderAddress" readonly autocomplete="off" spellcheck="false">
+          <button type="button" aria-label="Copy server address" id="copyAddress">Copy</button>
+        </div>
+        <label for="olderKey">Device key</label>
+        <div class="pairField">
+          <input id="olderKey" readonly autocomplete="off" spellcheck="false">
+          <button type="button" aria-label="Copy device key" id="copyOlderKey">Copy</button>
+        </div>
+        <p id="olderCopyStatus" role="status"></p>
+      </section>
+      <p>Need the app? Ask the owner for the iPhone TestFlight invitation or the Android APK. After installing, reopen your invite link.</p>
+    </main>
+  </body>
+</html>

@@ -13,6 +13,7 @@ test:
 	python3 -m unittest discover -s tests -v
 	node --input-type=module --check < web/app.js
 	node --input-type=module --check < web/users.js
+	node --input-type=module --check < web/pair.js
 	node --test tests/save.test.mjs
 
 check:
