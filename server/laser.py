@@ -391,16 +391,19 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get('Origin')
         require(origin is None or origin in ORIGINS, 403, 'Untrusted request origin')
         require(self.headers.get('Content-Type', '').split(';')[0] == 'application/json', 415, 'Expected JSON')
-        token = self.read_object(4096).get('invite')
+        obj = self.read_object(4096)
+        token, session = obj.get('invite'), obj.get('session', True)
+        require(set(obj) <= {'invite', 'session'} and isinstance(token, str) and type(session) is bool,
+                400, 'Expected an invite and optional boolean session')
         with STORE_LOCK:
             redeemed = (redeem_invite(DATA, atomic, token)
-                        if isinstance(token, str) and re.fullmatch(r'[A-Za-z0-9_-]{43}', token) else None)
+                        if re.fullmatch(r'[A-Za-z0-9_-]{43}', token) else None)
             # The shared failure window never blocks a valid invite.
             if redeemed is None:
                 failed_login('This invite link has expired or was already used. Ask for a new one.')
             config, user, key = redeemed
             apply_accounts(config)
-            cookie = session_cookie(new_session(user)[1]) if origin is not None else None
+            cookie = session_cookie(new_session(user)[1]) if origin is not None and session else None
         return self.reply(200, dict(key=key, user=user, origin=response_origin(config, origin)), cookie=cookie)
 
     def route(self, post):

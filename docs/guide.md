@@ -28,6 +28,8 @@ The installer starts two user LaunchAgents. The server listens on 127.0.0.1:8731
 2. Select **Invite link**. Send it privately using **Copy link** or **Share**, or have the person scan the QR code on their phone. The link works once and expires after 24 hours. Creating another link for that user cancels the previous one.
 3. The person opens the link on the device they want to use. Select **Use in this browser** to sign in here, or **Open in the LaserNotes app** if the iPhone or Android app is installed. Follow the [installation steps](../README.md#iphone) first if needed. If the app asks for Cloudflare Access credentials, enter the service-token client ID and secret in the connection form. Ask the server owner for those credentials.
 
+If your app only accepts a server address and key, select **Show a key for an older app** and copy both values into the app’s **Connect** form.
+
 For an expired or already used link, ask the owner to create a new one. Each additional browser or app needs its own invite. Pairing a new device keeps the other devices signed in.
 
 **Regenerate key** in the Users page signs out every device for the selected user and cancels that user’s outstanding invite. To pair again, the owner creates fresh invites. When regenerating the owner’s key, use **Sign back in** in the same browser to regain access to the Users page.

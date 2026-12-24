@@ -397,6 +397,24 @@ class Notebook(unittest.TestCase):
         self.assertEqual(401, self.request('/api/notes', headers={'Authorization': 'Bearer ' + result['key']})[0])
         self.assertFalse(json.loads(self.config.read_text()).get('device_hashes'))
 
+    def test_redeem_for_older_app_returns_device_key_without_browser_session(self):
+        owner = self.owner_browser()
+        invite = self.invite(owner)['invite']
+        origin = {'Origin': TAILSCALE}
+        for invalid in ({'session': False}, {'invite': 3}, {'invite': invite, 'session': 0},
+                        {'invite': invite, 'session': None}, {'invite': invite, 'extra': False}):
+            self.assertEqual(400, self.request('/api/redeem', invalid, False, origin)[0])
+        payload = {'invite': invite, 'session': False}
+        untrusted = {'Origin': 'https://untrusted.test'}
+        self.assertEqual(403, self.request('/api/redeem', payload, False, untrusted)[0])
+        status, result, cookie = self.request('/api/redeem', payload, False, origin)
+        self.assertEqual(200, status)
+        self.assertIsNone(cookie)
+        self.assertEqual(TAILSCALE, result['origin'])
+        headers = {'Authorization': 'Bearer ' + result['key']}
+        self.assertEqual('owner', self.request('/api/users', auth=False, headers=headers)[1]['me'])
+        self.assertEqual(401, self.redeem(invite, origin)[0])
+
     def test_redeem_rejects_untrusted_origin_and_shares_login_limit(self):
         owner = self.owner_browser()
         config = json.loads(self.config.read_text())

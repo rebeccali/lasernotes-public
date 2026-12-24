@@ -24,8 +24,8 @@ public class Main extends UI {
     }
   };
   @Override
-  public void onCreate(Bundle s) {
-    super.onCreate(s);
+  public void onCreate(Bundle savedInstanceState) {
+    super.onCreate(savedInstanceState);
     page();
     LinearLayout top = row(page);
     stretch(top, heading("LaserNotes", 33));
@@ -77,7 +77,7 @@ public class Main extends UI {
         Sync.start(this);
     });
     Sync.schedule(this);
-    openInvite(getIntent());
+    if (savedInstanceState == null) openInvite(getIntent());
   }
   @Override
   protected void onNewIntent(Intent intent) {
