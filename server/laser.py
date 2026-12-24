@@ -19,7 +19,7 @@ from threading import RLock
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from accounts import AccountError, OWNER, accounts, change_account, configure, configured_origins
+from accounts import AccountError, OWNER, accounts, change_account, configure, configured_origins, redeem_invite
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = Path(os.getenv('LASER_DATA', '~/Library/Application Support/LaserNotes')).expanduser().resolve()
@@ -272,13 +272,49 @@ def directory(user):
     return dict(me=user, users=[dict(id=uid, name=item['name']) for uid, item in USERS.items()])
 
 
-def manage_account(obj):
+def apply_accounts(config):
     global USERS
+    updated = accounts(config)
+    for sid, (account, _) in list(SESSIONS.items()):
+        if account not in updated or updated[account]['key_hash'] != USERS[account]['key_hash']:
+            SESSIONS.pop(sid, None)
+    USERS = updated
+
+
+def response_origin(config, origin):
+    origins = config['origins'] if 'origins' in config else [config['origin']]
+    return origin if origin in origins else origins[0]
+
+
+def failed_login(message):
+    now = time.monotonic()
+    FAILURES[:] = [t for t in FAILURES if now - t < 60]
+    require(len(FAILURES) < 10, 429, 'Try again in a minute')
+    FAILURES.append(now)
+    raise Error(401, message)
+
+
+def new_session(user):
+    now = time.monotonic()
+    for sid, (_, expiry) in list(SESSIONS.items()):
+        if expiry < now:
+            SESSIONS.pop(sid, None)
+    sid = secrets.token_urlsafe(32)
+    expiry = now + 7 * 86400
+    SESSIONS[sid] = (user, expiry)
+    return user, sid, expiry
+
+
+def session_cookie(sid):
+    return '__Host-laser=' + sid + '; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=604800'
+
+
+def manage_account(obj, origin):
     action, uid, name = obj.get('action'), obj.get('user'), obj.get('name')
-    require(action in ('add-user', 'set-name', 'rotate-key') and isinstance(uid, str),
+    require(action in ('add-user', 'set-name', 'rotate-key', 'create-invite') and isinstance(uid, str),
             400, 'Invalid account request')
     fields = {'action', 'user'}
-    if action != 'rotate-key':
+    if action in ('add-user', 'set-name'):
         fields.add('name')
         require(isinstance(name, str), 400, 'Provide a display name')
     require(set(obj) == fields, 400, 'Unexpected account fields')
@@ -286,13 +322,11 @@ def manage_account(obj):
         config, key = change_account(DATA, atomic, action, uid, name, owner_hash=USERS[OWNER]['key_hash'])
     except AccountError as error:
         raise Error(400, str(error)) from error
-    updated = accounts(config)
-    for sid, (account, _) in list(SESSIONS.items()):
-        if account not in updated or updated[account]['key_hash'] != USERS[account]['key_hash']:
-            SESSIONS.pop(sid, None)
-    USERS = updated
+    apply_accounts(config)
     result = directory(OWNER)
-    if key:
+    if action == 'create-invite':
+        result.update(invite=key, origin=response_origin(config, origin))
+    elif key:
         result['key'] = key
     return result
 
@@ -331,7 +365,8 @@ class Handler(BaseHTTPRequestHandler):
         if auth.startswith('Bearer '):
             token = digest(auth[7:].encode())
             bearer = next((user for user, item in USERS.items()
-                           if hmac.compare_digest(token, item['key_hash'])), None)
+                           if any(hmac.compare_digest(token, hashed)
+                                  for hashed in [item['key_hash'], *item.get('device_hashes', [])])), None)
         jar = SimpleCookie()
         jar.load(self.headers.get('Cookie', ''))
         sid = jar['__Host-laser'].value if '__Host-laser' in jar else ''
@@ -343,28 +378,38 @@ class Handler(BaseHTTPRequestHandler):
             if origin is not None or not auth.startswith('Bearer '):
                 require(origin in ORIGINS, 403, 'Untrusted request origin')
         if path == '/api/login' and post:
-            now = time.monotonic()
             if not bearer:
-                FAILURES[:] = [t for t in FAILURES if now - t < 60]
-                require(len(FAILURES) < 10, 429, 'Try again in a minute')
-                FAILURES.append(now)
-                raise Error(401, 'Incorrect pairing key')
-            for key, (_, expiry) in list(SESSIONS.items()):
-                if expiry < now:
-                    SESSIONS.pop(key, None)
-            sid = secrets.token_urlsafe(32)
-            SESSIONS[sid] = (bearer, now + 7 * 86400)
-            return bearer, sid, now + 7 * 86400
+                failed_login('Incorrect pairing key')
+            return new_session(bearer)
         session, expiry = SESSIONS.get(sid, (None, 0))
         user = bearer if auth else (session if expiry > time.monotonic() else None)
         require(user in USERS, 401, 'Pair this device')
         require(self.headers.get('X-Laser-User', user) == user, 401, 'Account changed')
         return user, sid, expiry
 
+    def redeem(self):
+        origin = self.headers.get('Origin')
+        require(origin is None or origin in ORIGINS, 403, 'Untrusted request origin')
+        require(self.headers.get('Content-Type', '').split(';')[0] == 'application/json', 415, 'Expected JSON')
+        token = self.read_object(4096).get('invite')
+        with STORE_LOCK:
+            redeemed = (redeem_invite(DATA, atomic, token)
+                        if isinstance(token, str) and re.fullmatch(r'[A-Za-z0-9_-]{43}', token) else None)
+            # The shared failure window never blocks a valid invite.
+            if redeemed is None:
+                failed_login('This invite link has expired or was already used. Ask for a new one.')
+            config, user, key = redeemed
+            apply_accounts(config)
+            cookie = session_cookie(new_session(user)[1]) if origin is not None else None
+        return self.reply(200, dict(key=key, user=user, origin=response_origin(config, origin)), cookie=cookie)
+
     def route(self, post):
         path = urlsplit(self.path).path
         assets = {
             '/': ('index.html', 'text/html; charset=utf-8'),
+            '/pair': ('pair.html', 'text/html; charset=utf-8'),
+            '/pair.js': ('pair.js', 'text/javascript'),
+            '/qrcode.js': ('qrcode.js', 'text/javascript'),
             '/app.js': ('app.js', 'text/javascript'),
             '/save.mjs': ('save.mjs', 'text/javascript'),
             '/style.css': ('style.css', 'text/css'),
@@ -372,10 +417,12 @@ class Handler(BaseHTTPRequestHandler):
         if not post and path in assets:
             name, kind = assets[path]
             return self.reply(200, (ROOT / 'web' / name).read_bytes(), kind)
+        if post and path == '/api/redeem':
+            return self.redeem()
         with STORE_LOCK:
             user, sid, expiry = self.authenticate(path, post)
         if path == '/api/login' and post:
-            return self.reply(200, {}, cookie='__Host-laser=' + sid + '; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=604800')
+            return self.reply(200, {}, cookie=session_cookie(sid))
         if not post and path == '/api/users':
             return self.reply(200, directory(user))
         if path in ('/users', '/users.js') or (post and path == '/api/users'):
@@ -390,7 +437,7 @@ class Handler(BaseHTTPRequestHandler):
             with STORE_LOCK:
                 # Another request may have rotated the key while the body arrived.
                 require(SESSIONS.get(sid) == (OWNER, expiry) and expiry > time.monotonic(), 401, 'Pair this browser')
-                result = manage_account(obj)
+                result = manage_account(obj, self.headers.get('Origin'))
             return self.reply(200, result)
         if post and path == '/api/check-updates':
             require(self.headers.get('Origin') in ORIGINS, 403, 'Untrusted request origin')

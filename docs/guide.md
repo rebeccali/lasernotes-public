@@ -1,6 +1,6 @@
 # LaserNotes guide
 
-[Set up your iPhone](../README.md) · [Server setup](#set-up-the-server) · [Pairing key](#pairing-key) · [Development](#build-and-check)
+[Set up your iPhone](../README.md) · [Server setup](#set-up-the-server) · [Add a person or device](#adding-a-person-or-a-new-device) · [Development](#build-and-check)
 
 ## Set up the server
 
@@ -18,15 +18,23 @@ Run these steps once from the project folder on the server. Skip them when addin
    python3 scripts/install-mac.py
    ```
 
-3. Open the HTTPS address in your browser and enter the pairing key. For an iPhone, follow the [iOS setup instructions](../README.md). On Android, install the signed APK, tap **Connect** and enter the same address and key.
+3. Open the HTTPS address in your browser and enter the pairing key. Use the Users page to invite other people or pair your phone.
 
 The installer starts two user LaunchAgents. The server listens on 127.0.0.1:8731. The backup job snapshots Markdown every five minutes. Both run while the server account is logged in. Keep the vault available locally and the server awake when you need remote access. For startup errors, check `~/Library/Application Support/LaserNotes/server.log` or `backup.log`. Run the installer again after moving the project or changing Python installations.
 
+## Adding a person or a new device
+
+1. The owner signs in to the web notebook and selects their name → [Manage users](sharing.md#manage-users-in-the-browser). For a new person, create a user first. To pair another device for an existing account, use that account’s row, including the owner’s own row.
+2. Select **Invite link**. Send it privately using **Copy link** or **Share**, or have the person scan the QR code on their phone. The link works once and expires after 24 hours. Creating another link for that user cancels the previous one.
+3. The person opens the link on the device they want to use. Select **Use in this browser** to sign in here, or **Open in the LaserNotes app** if the iPhone or Android app is installed. Follow the [installation steps](../README.md#iphone) first if needed. If the app asks for Cloudflare Access credentials, enter the service-token client ID and secret in the connection form. Ask the server owner for those credentials.
+
+For an expired or already used link, ask the owner to create a new one. Each additional browser or app needs its own invite. Pairing a new device keeps the other devices signed in.
+
+**Regenerate key** in the Users page signs out every device for the selected user and cancels that user’s outstanding invite. To pair again, the owner creates fresh invites. When regenerating the owner’s key, use **Sign back in** in the same browser to regain access to the Users page.
+
 ## Pairing key
 
-Server setup prints the key once. The server stores only its hash. Check your password manager or ask the person who set up the notebook for the key.
-
-To replace a lost key, sign in to the web notebook as the server owner. Select your name → [Manage users](sharing.md#manage-users-in-the-browser) → **Regenerate key** for the affected user. Only that user needs to pair again. Save the replacement key before closing the dialog.
+Server setup prints an initial owner key once. Save it in your password manager to sign in before you can create invites. Existing devices can still use their pairing keys. The server stores only hashes of keys and invites.
 
 If the owner is locked out, run the following commands from the project folder on the server to replace the owner key. Save it in a password manager. Restarting the service signs all browsers out.
 
@@ -76,7 +84,7 @@ On macOS, the server stores private configuration, separate photo bytes and the 
 
 Choose **Note** or **List**, then type in the Markdown editor. **Format** edits selected lines or the link under the cursor. **List view** opens links, toggles checkboxes and lets you drag the grip horizontally to change indentation. **Scale recipe** previews changes before applying them. Tap the pin icon to pin or unpin. Use **Archive** or **Trash** to move the note, or **Restore** to bring it back. **Clear checked items** appears when a checklist has completed items. Pick a cover from Photos or Files. Imported images are re-encoded as JPEG and queued locally until sync.
 
-Use **Connect** with your HTTPS origin and pairing key. Connecting uploads local notes and photos. The key stays in the device Keychain. Pull down or tap the sync status to retry. Edits save locally before sync. The system schedules background refresh opportunistically and locked devices may defer sync until unlock. Add the small, medium or large widget from the iOS widget gallery. The widget opens pinned and recent notes, creates notes and lists, and can toggle tasks offline. Widget edits sync on the next app refresh.
+Open your invite link and select **Open in the LaserNotes app**. Connecting uploads local notes and photos. The key stays in the device Keychain. Pull down or tap the sync status to retry. Edits save locally before sync. The system schedules background refresh opportunistically and locked devices may defer sync until unlock. Add the small, medium or large widget from the iOS widget gallery. The widget opens pinned and recent notes, creates notes and lists, and can toggle tasks offline. Widget edits sync on the next app refresh.
 
 ## Android and widget
 

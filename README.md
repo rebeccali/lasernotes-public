@@ -14,7 +14,7 @@ LaserNotes is a self-hosted Google Keep replacement for Android, iPhone, and the
   <a href="docs/screenshots/iphone.png"><img src="docs/screenshots/iphone.png" width="23%" alt="The same notebook in the iPhone app with pinned notes first"></a>
 </p>
 
-To connect a device, get the server’s HTTPS address and your own pairing key from the server owner. [Pairing key help](docs/guide.md#pairing-key)
+To connect a device, ask the server owner for an invite link. Open the link or scan its QR code, then choose your browser or the LaserNotes app. Each link works once and expires after 24 hours. [Adding a person or a new device](docs/guide.md#adding-a-person-or-a-new-device)
 
 If your server uses Tailscale, install it on each device you’ll use and sign in with an account that can access the server. [Download Tailscale](https://tailscale.com/download)
 
@@ -25,8 +25,7 @@ To reach the same notebook through Cloudflare Tunnel and Access, follow the [Clo
 Requires iOS 17 or later. If your server uses Tailscale, keep Tailscale connected on your iPhone while pairing or syncing.
 
 1. Install [TestFlight](https://apps.apple.com/app/testflight/id899247664), accept your LaserNotes invitation and tap **Install**.
-2. Open **LaserNotes** and tap **Connect**.
-3. Enter the server address and your pairing key, then tap **Connect** again.
+2. Open your LaserNotes pairing invite on the iPhone and tap **Open in the LaserNotes app**.
 
 When you see **Synced**, you’re ready. Connecting also uploads notes and photos you’ve already saved in the app. For automatic Tailscale connections, use [VPN On Demand](https://tailscale.com/docs/features/client/ios-vpn-on-demand?tab=ios).
 
@@ -34,15 +33,15 @@ When you see **Synced**, you’re ready. Connecting also uploads notes and photo
 
 Requires Android 9 or later. If your server uses Tailscale, keep Tailscale connected on your Android phone while downloading the APK, pairing, or syncing.
 
-1. On your phone, open the [web notebook](#web), select your name, and choose **Download Android APK**.
+1. Ask the owner for the signed Android APK. If you’re already signed in to the [web notebook](#web), select your name and choose **Download Android APK**.
 2. Open the downloaded APK and follow Android’s install prompts.
-3. Open **LaserNotes**, tap **Connect**, and enter the server address and your pairing key.
+3. Open your LaserNotes pairing invite on the phone and tap **Open in the LaserNotes app**.
 
 If the download is unavailable, ask the server owner to publish a signed APK. [Android build and publishing guide](docs/guide.md#android-and-widget)
 
 ## Web
 
-If your server uses Tailscale, connect to its private network on the device you’re browsing from. Open the server’s HTTPS address, enter your pairing key, and select **Connect**.
+If your server uses Tailscale, connect to its private network on the device you’re browsing from. Open your LaserNotes pairing invite and select **Use in this browser**.
 
 ## Server
 

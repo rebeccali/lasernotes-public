@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
-const editor = $('editUser'), keyDialog = $('keyDialog');
-let busy = false, customId = false, rePair = false;
+const editor = $('editUser'), inviteDialog = $('inviteDialog');
+let busy = false, customId = false;
 
 $('displayName').oninput = () => {
   if (!customId) {
@@ -17,7 +17,7 @@ function edit(person, rename) {
   $('editInfo').textContent = rename ? 'Everyone will see the new name. The user ID stays the same.'
     : (self ? 'You’ll be signed out here and on your other devices.'
             : person.name + ' (@' + person.id + ') will be signed out on all devices.')
-      + ' The old key will stop working immediately. Notes and sharing will stay the same.';
+      + ' All existing keys and invite links will stop working immediately.';
   $('renameField').hidden = $('newName').disabled = !rename;
   $('newName').value = person.name;
   $('confirm').textContent = rename ? 'Save name' : 'Regenerate key';
@@ -40,6 +40,11 @@ function userRow(person) {
   id.textContent = '@' + person.id + (person.id === 'owner' ? ' · You' : '');
   identity.append(name, id);
   row.append(identity);
+  const invite = document.createElement('button');
+  invite.textContent = 'Invite link';
+  invite.setAttribute('aria-label', 'Invite link for @' + person.id);
+  invite.onclick = () => update({action: 'create-invite', user: person.id});
+  row.append(invite);
   for (const rename of [true, false]) {
     const button = document.createElement('button');
     button.textContent = rename ? 'Rename' : 'Regenerate key';
@@ -50,23 +55,55 @@ function userRow(person) {
   return row;
 }
 
-function showKey(user, key) {
-  rePair = user === 'owner';
-  $('keyTitle').textContent = 'Pairing key for @' + user;
-  $('keyInfo').textContent = rePair
-    ? 'Save your new key before closing. You’ll need it to sign back in.'
-    : 'Send the address and key privately to this person so they can connect.';
-  $('address').value = location.origin;
-  $('pairingKey').value = key;
-  $('copyStatus').textContent = '';
-  keyDialog.showModal();
+function showInvite(user, {invite, origin}) {
+  const link = origin + '/pair#invite=' + invite;
+  const code = window.qrcode(0, 'M');
+  code.addData(link);
+  code.make();
+  const canvas = $('inviteQr');
+  const size = code.getModuleCount(), pixel = 4, border = 4;
+  canvas.width = canvas.height = (size + 2 * border) * pixel;
+  const drawing = canvas.getContext('2d');
+  drawing.fillStyle = '#fff';
+  drawing.fillRect(0, 0, canvas.width, canvas.height);
+  drawing.fillStyle = '#000';
+  for (let row = 0; row < size; row++) {
+    for (let col = 0; col < size; col++) {
+      if (code.isDark(row, col)) drawing.fillRect((col + border) * pixel, (row + border) * pixel, pixel, pixel);
+    }
+  }
+  $('inviteTitle').textContent = 'Invite link for @' + user;
+  $('inviteLink').value = link;
+  $('inviteStatus').textContent = '';
+  $('shareInvite').hidden = !navigator.share;
+  inviteDialog.showModal();
+}
+
+function signBackIn(key) {
+  const dialog = $('ownerRotated'), button = $('signBackIn');
+  dialog.oncancel = event => event.preventDefault();
+  button.onclick = async () => {
+    button.disabled = true;
+    try {
+      const response = await fetch('/api/login', {
+        method: 'POST', headers: {Authorization: 'Bearer ' + key, 'Content-Type': 'application/json'},
+        body: '{}'
+      });
+      if (!response.ok) throw new Error();
+      location.reload();
+    } catch {
+      $('signBackInStatus').textContent = 'Could not sign back in. Try again here.';
+      button.disabled = false;
+    }
+  };
+  dialog.showModal();
 }
 
 async function update(change) {
   if (busy) return;
   busy = true;
   const message = editor.open ? $('editError') : $('adminStatus');
-  message.textContent = change ? 'Saving…' : 'Loading users…';
+  message.textContent = change?.action === 'create-invite' ? 'Creating invite…' : change ? 'Saving…' : 'Loading users…';
   const buttons = document.querySelectorAll('#userAdmin button');
   buttons.forEach(button => { button.disabled = true; });
   try {
@@ -88,7 +125,12 @@ async function update(change) {
       $('createUser').reset();
       customId = false;
     }
-    if (result.key) showKey(change.user, result.key);
+    if (result.invite) showInvite(change.user, result);
+    if (change?.action === 'add-user') $('adminStatus').textContent = 'User created. Select Invite link to send an invitation.';
+    if (change?.action === 'rotate-key') {
+      if (change.user === 'owner') signBackIn(result.key);
+      else $('adminStatus').textContent = 'Devices signed out. Select Invite link to pair again.';
+    }
   } catch (error) {
     message.textContent = error.message;
   } finally {
@@ -103,28 +145,31 @@ $('createUser').onsubmit = event => {
 };
 $('cancel').onclick = () => editor.close();
 editor.oncancel = event => { if (busy) event.preventDefault(); };
-$('copyKey').onclick = async () => {
+$('copyInvite').onclick = async () => {
   try {
-    await navigator.clipboard.writeText($('pairingKey').value);
-    $('copyStatus').textContent = 'Key copied.';
+    await navigator.clipboard.writeText($('inviteLink').value);
+    $('inviteStatus').textContent = 'Link copied.';
   } catch {
-    $('pairingKey').select();
-    $('copyStatus').textContent = 'Copy the selected key manually.';
+    $('inviteLink').select();
+    $('inviteStatus').textContent = 'Copy the selected link.';
   }
 };
-$('done').onclick = () => keyDialog.close();
-keyDialog.oncancel = event => {
-  if (rePair) {
-    event.preventDefault();
-    $('copyStatus').textContent = 'Save the key, then select “I saved it” to sign back in.';
+$('shareInvite').onclick = async () => {
+  try {
+    await navigator.share({title: 'LaserNotes invite', url: $('inviteLink').value});
+  } catch (error) {
+    if (error.name !== 'AbortError') $('inviteStatus').textContent = 'Could not share the link. Try copying it.';
   }
 };
-keyDialog.onclose = () => {
-  $('pairingKey').value = '';
-  if (rePair) location.replace('/');
-};
+$('closeInvite').onclick = () => inviteDialog.close();
+function clearInvite() {
+  $('inviteLink').value = '';
+  $('inviteQr').width = 0;
+}
+inviteDialog.onclose = clearInvite;
 window.addEventListener('pagehide', () => {
-  $('pairingKey').value = '';
+  clearInvite();
+  $('signBackIn').onclick = null;
   $('userList').replaceChildren();
 });
 window.addEventListener('pageshow', event => {

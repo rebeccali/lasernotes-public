@@ -546,3 +546,22 @@ article .grip { display: none; }
 @media (max-width: 540px) {
   #userList li div, #createUser label { flex-basis: 100%; }
 }
+
+#inviteQr {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 16px auto;
+  image-rendering: pixelated;
+}
+
+#invitePair {
+  max-width: 480px;
+  margin-top: clamp(28px, 9vh, 90px);
+  line-height: 1.55;
+}
+
+#invitePair h1 { font-size: clamp(40px, 8vw, 56px); line-height: 1.1; }
+#pairChoices:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin-block: 24px; }
+#pairApp[aria-disabled="true"] { opacity: .6; }
+#pairStatus:empty { display: none; }

@@ -109,6 +109,27 @@ struct Directory: Decodable {
     var others: [ServerUser] { users.filter { $0.id != me } }
 }
 
+struct PairInvite {
+    let address: String
+    let token: String
+
+    init(url: URL) throws {
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+        guard let address = items?.first(where: { $0.name == "origin" })?.value,
+              let token = items?.first(where: { $0.name == "invite" })?.value,
+              token.range(of: #"^[A-Za-z0-9_-]{43}$"#, options: .regularExpression) != nil
+        else { throw NotebookError.invalid }
+        _ = try Pairing(address: address, token: token)
+        self.address = address
+        self.token = token
+    }
+}
+
+struct InviteError: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
+}
+
 struct API {
     let pairing: Pairing
     private static let session = URLSession(configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
@@ -116,7 +137,9 @@ struct API {
     func request(_ path: String, post: Data? = nil, limit: Int = 32 << 20) async throws -> Data {
         var request = URLRequest(url: pairing.origin.appendingPathComponent(path), timeoutInterval: 20)
         request.cachePolicy = .reloadIgnoringLocalCacheData
-        request.setValue("Bearer " + pairing.key, forHTTPHeaderField: "Authorization")
+        if path != "redeem" {
+            request.setValue("Bearer " + pairing.key, forHTTPHeaderField: "Authorization")
+        }
         if let id = pairing.accessID, let secret = pairing.accessSecret {
             request.setValue(id, forHTTPHeaderField: "CF-Access-Client-Id")
             request.setValue(secret, forHTTPHeaderField: "CF-Access-Client-Secret")
@@ -134,6 +157,10 @@ struct API {
         if let error = CloudflareError.responseError(http) { throw error }
         switch http.statusCode {
         case 200: break
+        case 401 where path == "redeem":
+            throw InviteError(message: "This invite link has expired or was already used. Ask for a new one.")
+        case 429 where path == "redeem":
+            throw InviteError(message: "Try again in a minute.")
         case 401: throw NotebookError.unauthorized
         case 404 where path == "users": throw NotebookError.legacyServer
         case 409: throw NotebookError.stale
@@ -146,6 +173,12 @@ struct API {
             data.append(byte)
         }
         return data
+    }
+
+    func redeem(_ invite: String) async throws -> String {
+        struct Redeemed: Decodable { let key: String }
+        let body = try JSONEncoder().encode(["invite": invite])
+        return try JSONDecoder().decode(Redeemed.self, from: await request("redeem", post: body, limit: 4096)).key
     }
 
     func directory() async throws -> Directory {

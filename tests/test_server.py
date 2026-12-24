@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import patch
 import uuid
@@ -338,6 +339,84 @@ class Notebook(unittest.TestCase):
         for headers in (guest, self.browser(new_owner)):
             self.assertEqual(self.note['id'], self.request('/api/notes', None, False, headers)[1][0]['id'])
 
+    def invite(self, owner, user='owner'):
+        status, result, _ = self.request('/api/users', dict(action='create-invite', user=user), False, owner)
+        self.assertEqual(200, status)
+        return result
+
+    def redeem(self, invite, headers=None):
+        return self.request('/api/redeem', dict(invite=invite), False, headers)
+
+    def test_invite_redeems_once_and_preserves_existing_key(self):
+        owner = self.owner_browser()  # Legacy config has neither invites nor device hashes.
+        _, created, _ = self.request('/api/users', dict(action='add-user', user='sam', name='Sam'), False, owner)
+        invite = self.invite(owner, 'sam')['invite']
+        self.assertNotIn(invite, self.config.read_text())
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            results = list(pool.map(self.redeem, [invite, invite]))
+        success, failure = sorted(results)
+        code, result, cookie = success
+        self.assertEqual(200, code)
+        self.assertEqual('sam', result['user'])
+        self.assertEqual(TAILSCALE, result['origin'])
+        self.assertIsNone(cookie)
+        self.assertEqual((401, {'error': 'This invite link has expired or was already used. Ask for a new one.'}, None),
+                         failure)
+        for key in (created['key'], result['key']):
+            headers = {'Authorization': 'Bearer ' + key}
+            self.assertEqual('sam', self.request('/api/users', auth=False, headers=headers)[1]['me'])
+            self.assertNotIn(key, self.config.read_text())
+        self.assertNotIn(invite, self.config.read_text())
+        self.assertEqual(laser.USERS, laser.accounts(json.loads(self.config.read_text())))
+
+    def test_invite_expiry_replacement_and_pruning(self):
+        owner = self.owner_browser()
+        old = self.invite(owner)['invite']
+        new = self.invite(owner)['invite']
+        self.assertEqual(401, self.redeem(old)[0])
+        with patch('accounts.time.time', return_value=time.time() + 86401):
+            self.assertEqual(401, self.redeem(new)[0])
+            self.request('/api/users', dict(action='add-user', user='sam', name='Sam'), False, owner)
+            self.invite(owner, 'sam')
+        self.assertNotIn('owner', json.loads(self.config.read_text())['invites'])
+
+    def test_rotate_revokes_invite_device_key_and_browser_session(self):
+        owner = self.owner_browser()
+        invite = self.invite(owner)['invite']
+        status, result, cookie = self.redeem(invite, {'Origin': TAILSCALE})
+        self.assertEqual(200, status)
+        for flag in ('HttpOnly', 'SameSite=Strict', 'Secure'):
+            self.assertIn(flag, cookie)
+        browser = {'Cookie': cookie.split(';')[0]}
+        self.assertEqual('owner', self.request('/api/users', auth=False, headers=browser)[1]['me'])
+        invite = self.invite(owner)['invite']
+        action = dict(action='rotate-key', user='owner')
+        self.assertEqual(200, self.request('/api/users', action, False, owner)[0])
+        self.assertEqual(401, self.redeem(invite)[0])
+        self.assertEqual(401, self.request('/api/notes', auth=False, headers=browser)[0])
+        self.assertEqual(401, self.request('/api/notes', headers={'Authorization': 'Bearer ' + result['key']})[0])
+        self.assertFalse(json.loads(self.config.read_text()).get('device_hashes'))
+
+    def test_redeem_rejects_untrusted_origin_and_shares_login_limit(self):
+        owner = self.owner_browser()
+        config = json.loads(self.config.read_text())
+        config['origins'] = [TAILSCALE, CLOUDFLARE]
+        self.config.write_text(json.dumps(config))
+        alternate = {**owner, 'Origin': CLOUDFLARE}
+        result = self.invite(alternate)
+        self.assertEqual(CLOUDFLARE, result['origin'])
+        invite = result['invite']
+        self.assertEqual(403, self.redeem(invite, {'Origin': 'https://untrusted.test'})[0])
+        for _ in range(10):
+            self.assertEqual(401, self.redeem('A' * 43)[0])
+        self.assertEqual(429, self.redeem('A' * 43)[0])
+        bad_login = {'Origin': TAILSCALE, 'Authorization': 'Bearer wrong'}
+        self.assertEqual(429, self.request('/api/login', {}, headers=bad_login)[0])
+        status, result, cookie = self.redeem(invite, {'Origin': CLOUDFLARE})
+        self.assertEqual(200, status)
+        self.assertEqual(CLOUDFLARE, result['origin'])
+        self.assertIsNotNone(cookie)
+
     def test_key_replaced_during_save(self):
         owner = self.owner_browser()
         started, resume = threading.Event(), threading.Event()
@@ -501,6 +580,9 @@ class Notebook(unittest.TestCase):
         args = [sys.executable, str(ROOT / 'scripts/backup.py')]
         run(*args)
         run('git', 'init', '--bare', '-b', 'main', str(bare))
+        # This remote lives in the temporary test directory. Machine-wide
+        # push hooks for deployment branches should not run against it.
+        run('git', '-C', str(repo), 'config', 'core.hooksPath', str(Path(self.tmp.name) / 'hooks'))
         run('git', '-C', str(repo), 'remote', 'add', 'origin', str(bare))
         run(*args)
         tracked = run('git', '-C', str(bare), 'ls-tree', '-r', '--name-only', 'main').splitlines()

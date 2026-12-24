@@ -84,7 +84,8 @@ final class Sync {
       conn.setInstanceFollowRedirects(false);
       conn.setConnectTimeout(8000);
       conn.setReadTimeout(15000);
-      conn.setRequestProperty("Authorization", "Bearer " + token);
+      if (token != null)
+        conn.setRequestProperty("Authorization", "Bearer " + token);
       if (account != null)
         conn.setRequestProperty("X-Laser-User", account);
       if (!accessId.isEmpty() && !accessSecret.isEmpty()) {
