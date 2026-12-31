@@ -34,11 +34,11 @@ When you see **Synced**, you’re ready. Connecting also uploads notes and photo
 
 Requires Android 9 or later. If your server uses Tailscale, keep Tailscale connected on your Android phone while downloading the APK, pairing, or syncing.
 
-1. On your phone, open the [web notebook](#web), select your name, and choose **Download Android APK**.
+1. On your phone, open the [web notebook](#web), select your name, and choose **Install on Android → Download Android APK**.
 2. Open the downloaded APK and follow Android’s install prompts.
 3. Open **LaserNotes**, tap **Connect**, and enter the server address and your pairing key.
 
-If the download is unavailable, ask the server owner to publish a signed APK. [Android build and publishing guide](docs/guide.md#android-and-widget)
+If the download is unavailable, ask the server owner to publish a signed APK. [Android build and publishing guide](docs/guide.md#android-and-widget) · [Release APKs from GitHub Actions](docs/guide.md#release-apks-from-github-actions)
 
 ## Web
 

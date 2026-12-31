@@ -6,7 +6,7 @@ android {
         applicationId 'dev.lasernotes'
         minSdk 28
         targetSdk 35
-        versionCode 7
+        versionCode providers.gradleProperty('releaseVersionCode').map { it.toInteger() }.getOrElse(7)
         versionName '1.6'
     }
 }
