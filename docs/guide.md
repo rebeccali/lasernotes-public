@@ -87,7 +87,7 @@ Install a signed **LaserNotes.apk** on Android 9 or newer. The release is non-de
 scripts/sign-android.sh
 ```
 
-The personal release key and certificate are stored on the build Mac in `~/Library/Application Support/LaserNotes Signing/`, outside Git. Back up this directory securely. Android requires the same signing identity for updates. On a fresh build machine, restore this directory before signing an update. Use `scripts/sign-android.sh --init` only when creating a new signing identity. For development, `./gradlew assembleDebug` in the Android project builds an APK with a separate development signature.
+The personal release key and certificate are stored on your signing Mac in `~/Library/Application Support/LaserNotes Signing/`, outside Git. Back up this directory securely. Android requires the same signing identity for updates. On a fresh signing machine, restore this directory before signing an update. Use `scripts/sign-android.sh --init` only when creating a new signing identity. For development, `./gradlew assembleDebug` in the Android project builds an APK with a separate development signature.
 
 For automatic publishing, use [Release APKs from GitHub Actions](#release-apks-from-github-actions). For a manual update, build with `./gradlew assembleRelease -PreleaseVersionCode=NUMBER` and sign with the existing key. Choose a number higher than the version code installed on the phones you are updating. Coordinate manual version codes with the Actions formula before resuming automatic releases. Copy the signed APK to the server. From the account that runs LaserNotes, place it in the app data directory by copying to a temporary filename there and renaming it to `LaserNotes.apk`.
 
@@ -110,13 +110,21 @@ In the web notebook, select your name and choose **Install on Android → Downlo
 
 ## Release APKs from GitHub Actions
 
-On pushes to `main`, the **Release Android APK** workflow builds and signs the APK with the existing Android release identity. The APK is public on GitHub and contains no secrets. Enter the Cloudflare service token and pairing key at runtime. Releases accumulate, one per merge to `main`, with `LaserNotes.apk` and `LaserNotes.apk.sha256` attached to each `android-<versionCode>-<short SHA>` tag. If either signing secret is missing, the workflow posts a notice and skips the release.
+Automatic Android releases split the work across three roles:
 
-To remove an old release, open it on the repository's **Releases** page and select **Delete**.
+- **The signing machine** (whichever computer currently holds your existing Android signing identity in `~/Library/Application Support/LaserNotes Signing/`): keeps the personal release private key (`signing.pem`) and public certificate (`signing.crt`) used to sign earlier APKs. You only need it during initial setup to upload the signing secrets to GitHub and read the public certificate's fingerprint.
+- **GitHub Actions** (**Release Android APK** workflow): runs on every push to `main`, builds the release APK, signs it in a temporary directory using the repository's Actions secrets, and publishes `LaserNotes.apk` and its checksum file `LaserNotes.apk.sha256` on a public GitHub release tagged `android-<versionCode>-<short SHA>`.
+- **The build server** (the Mac running LaserNotes with [automatic deployment](#deploy-automatically-from-github)): fetches the latest published APK from GitHub, verifies its checksum and signing certificate against your trusted fingerprint, installs it into the LaserNotes data directory, and serves it to LaserNotes users.
+
+The published APK is public on GitHub and contains no secrets; users enter the pairing key (and Cloudflare service token, if used) at runtime. Releases accumulate, one per merge to `main`. To remove an old release, open it on the repository's **Releases** page and select **Delete**.
+
+Unless a step specifically says it runs on the signing machine (to read existing signing files) or on GitHub, run all server-side setup, verification, and rollback commands on the **build server** as the account that runs LaserNotes.
 
 ### Set the signing secrets
 
-On the build Mac, authenticate the GitHub CLI as a repository administrator. Upload the contents of the existing PEM files as two repository Actions secrets.
+Android only installs an update over an existing app if the new APK is signed with the same release identity. Uploading `signing.pem` and `signing.crt` as GitHub Actions secrets lets GitHub Actions sign new releases with that existing identity without checking keys into Git.
+
+Run these commands on the signing machine that already holds your `LaserNotes Signing` directory, after authenticating the GitHub CLI (`gh auth login`) as a repository administrator:
 
 ```sh
 keydir="${LASER_SIGNING_DIR:-$HOME/Library/Application Support/LaserNotes Signing}"
@@ -124,33 +132,72 @@ gh secret set ANDROID_SIGNING_KEY_PEM --repo rebeccali/lasernotes-public < "$key
 gh secret set ANDROID_SIGNING_CERT --repo rebeccali/lasernotes-public < "$keydir/signing.crt"
 ```
 
-Use the key that signed your installed APKs so Android can update them in place. CI supplies `versionCode = 1000 + GITHUB_RUN_NUMBER`, keeping it above the existing manually published code. Each new run gets a higher number, and reruns keep their original number and tag. Update `versionName` in `android/app/build.gradle` when you want to change the version shown in Android.
+You can run these upload commands on the build server only if the build server itself already holds your `LaserNotes Signing` directory. Do not copy `signing.pem` onto the build server just to enable APK downloads—the build server does not need the private key to verify or serve releases.
 
-### Enable downloads on the mini
+**Missing secrets:** Before building, the **Release Android APK** workflow checks whether both `ANDROID_SIGNING_KEY_PEM` and `ANDROID_SIGNING_CERT` are set. If either secret is missing or empty, the workflow does not fail; it posts the notice `Android signing secrets are missing; skipping APK release.` and skips building, signing, and publishing. To confirm both secrets are present, run `gh secret list --repo rebeccali/lasernotes-public` or check **Settings → Secrets and variables → Actions** on GitHub.
 
-Use the [automatic deployment setup](#deploy-automatically-from-github). Install a JDK 17 that macOS recognizes through `/usr/bin/java`. Copy only `build-tools/35.0.0/lib/apksigner.jar` from the Android SDK on the build machine to the mini's LaserNotes data directory as `apksigner.jar`. The mini does not need the Android SDK to verify downloads.
+**Version codes:** CI sets `versionCode = 1000 + GITHUB_RUN_NUMBER`, keeping automatic releases above the default local value (`7`) so Android treats each published APK as an upgrade. Each new workflow run gets a higher number, and reruns keep their original number and tag. Update `versionName` in `android/app/build.gradle` when you want to change the version shown in Android.
 
-On the build machine, print the certificate's SHA-256 fingerprint from your existing signing directory.
+### Enable fetching and serving GitHub-built APKs on the build server
 
-```sh
-keydir="${LASER_SIGNING_DIR:-$HOME/Library/Application Support/LaserNotes Signing}"
-openssl x509 -in "$keydir/signing.crt" -noout -fingerprint -sha256
-```
+This setup lets the build server automatically fetch GitHub-built APKs, verify them locally, and serve them to LaserNotes users (via **Install on Android → Download Android APK** in the web notebook and **Download update** in the Android app).
 
-On the mini, place the 64 hex digits after the equals sign, with the colons removed, in the data directory's `android-signing.sha256`. Use the standard path below or substitute the directory configured by `LASER_DATA`.
+First, enable [automatic deployment](#deploy-automatically-from-github) on the build server so its deploy agent runs `scripts/deploy.py`. Download verification on the build server uses only public verification materials—never the private key (`signing.pem`), which stays in GitHub Actions secrets and on your signing machine.
 
-```sh
-data="$HOME/Library/Application Support/LaserNotes"
-printf '%s\n' 'REPLACE_WITH_64_HEX_DIGITS' > "$data/android-signing.sha256"
-```
+Set up three pieces on the build server (using `~/Library/Application Support/LaserNotes`, or the directory configured by `LASER_DATA`):
 
-The deploy agent checks GitHub's latest published release at most once every 15 minutes and immediately after a successful code deploy, subject to any GitHub rate-limit backoff. It uses the stored ETag to skip unchanged releases and also skips an APK whose checksum already matches the copy on disk. For a new APK it checks the SHA-256 and uses `apksigner` to verify the APK signature and compare the signer's certificate with the local fingerprint. It then atomically replaces `LaserNotes.apk` in the data directory. A failed check leaves the previous APK in place. The agent writes each new failure to `deploy.log` and logs when checks recover. The signing key stays in Actions and on your signing machine. [Android apksigner reference](https://developer.android.com/tools/apksigner)
+1. **JDK 17 (at `/usr/bin/java`)**
+   - **Why:** `apksigner.jar` is a Java tool, and `scripts/deploy.py` invokes `/usr/bin/java` directly to verify each downloaded APK.
+   - **Where it goes:** Install a JDK 17 on the build server that macOS recognizes through `/usr/bin/java` (registered under `/Library/Java/JavaVirtualMachines/`).
+   - **Check:** On the build server, run `/usr/bin/java -version` and confirm it reports Java 17 instead of `Unable to locate a Java Runtime`.
 
-### Verify or roll back
+2. **`apksigner.jar`**
+   - **Why:** Verifies the APK's cryptographic signature and prints its signer certificate's SHA-256 digest so the build server can reject corrupted, unsigned, or wrongly signed files without installing the full Android SDK.
+   - **Where it goes:** Copy only `build-tools/35.0.0/lib/apksigner.jar` from a machine with Android SDK Build Tools 35.0.0 into the build server's LaserNotes data directory as `apksigner.jar`. The build server does not need the rest of the Android SDK.
+   - **Check:** On the build server, confirm Java can run the verifier JAR:
 
-Check that the GitHub release includes both assets. Look for `Installed Android APK from GitHub release` and the matching tag in the mini's `deploy.log`. Compare `shasum -a 256 "$data/LaserNotes.apk"` with the value in the release checksum. On your phone, open LaserNotes and tap **Download update**.
+     ```sh
+     data="${LASER_DATA:-$HOME/Library/Application Support/LaserNotes}"
+     /usr/bin/java -jar "$data/apksigner.jar" version
+     ```
 
-To pause APK downloads, rename `android-signing.sha256` to `android-signing.sha256.disabled` and let any active deploy check finish. Restore a known-good signed APK using the temporary file and rename commands in [Android and widget](#android-and-widget). This rolls back the file the server offers. For phones that already installed a newer version, revert the Android code on `main` so Actions can publish the prior behavior with a higher version code. Restore the fingerprint filename once the corrected release is latest.
+3. **Trusted certificate fingerprint (`android-signing.sha256`)**
+   - **Why:** Pins the exact public signing certificate the build server accepts. This file also acts as the on/off switch for APK polling: until `android-signing.sha256` exists, the deploy agent skips GitHub release checks completely. It contains only a hash of your public certificate, not the private key.
+   - **Where it comes from:** On the signing machine holding `signing.crt`, print the certificate's SHA-256 fingerprint:
+
+     ```sh
+     keydir="${LASER_SIGNING_DIR:-$HOME/Library/Application Support/LaserNotes Signing}"
+     openssl x509 -in "$keydir/signing.crt" -noout -fingerprint -sha256
+     ```
+
+   - **Where it goes:** On the build server, write only the 64 hex digits after the equals sign, with all colons removed, into `android-signing.sha256` in the LaserNotes data directory:
+
+     ```sh
+     data="${LASER_DATA:-$HOME/Library/Application Support/LaserNotes}"
+     printf '%s\n' 'REPLACE_WITH_64_HEX_DIGITS' > "$data/android-signing.sha256"
+     ```
+
+   - **Check:** On the build server, verify the file contains exactly 64 hex characters:
+
+     ```sh
+     grep -Eq '^[0-9a-fA-F]{64}$' "$data/android-signing.sha256" && echo ok
+     ```
+
+     If a signed `LaserNotes.apk` is already present in `$data`, you can also run `/usr/bin/java -jar "$data/apksigner.jar" verify --print-certs "$data/LaserNotes.apk"` on the build server and confirm its `Signer #1 certificate SHA-256 digest` matches `android-signing.sha256`.
+
+Once `android-signing.sha256` is in place, the build server's deploy agent checks GitHub's latest published release at most once every 15 minutes and immediately after a successful code deploy, subject to any GitHub rate-limit backoff. It stores the ETag and check state in `android-release.json` to skip unchanged releases and skips downloading an APK whose checksum already matches `$data/LaserNotes.apk`. For a new APK, it verifies the SHA-256 against `LaserNotes.apk.sha256`, runs `apksigner.jar` to confirm the signature is valid and matches only your pinned certificate fingerprint, and atomically replaces `$data/LaserNotes.apk`. A failed check leaves the previous APK in place. The agent writes each new failure once to `deploy.log` and logs `Android APK update recovered` when checks succeed again. [Android apksigner reference](https://developer.android.com/tools/apksigner)
+
+### First-run verification and rollback
+
+Adding the signing secrets does not publish a release retroactively—the first GitHub-built APK is created on the next push or merge to `main`. Verify the full pipeline once that run completes:
+
+1. **Check the workflow run on GitHub:** Open **Actions → Release Android APK** and confirm the run succeeded without the `Android signing secrets are missing; skipping APK release.` notice.
+2. **Check the GitHub release assets:** Open the new `android-<versionCode>-<short SHA>` release on the repository's **Releases** page and confirm both `LaserNotes.apk` and `LaserNotes.apk.sha256` are attached.
+3. **Check `deploy.log` on the build server:** Because GitHub Actions takes a few minutes to build and sign the APK after a merge, wait for the workflow to finish and for the build server's next release check (up to 15 minutes). Look for `Installed Android APK from GitHub release` and the matching tag in `~/Library/Application Support/LaserNotes/deploy.log` (or `$LASER_DATA/deploy.log`). If you created `android-signing.sha256` before any release existed, `deploy.log` may show one initial `Android APK update failed:` (HTTP 404) line followed by `Android APK update recovered` once the first release installs.
+4. **Compare the checksum on the build server:** Run `shasum -a 256 "${LASER_DATA:-$HOME/Library/Application Support/LaserNotes}/LaserNotes.apk"` and confirm it matches the hash in the release's `LaserNotes.apk.sha256`.
+5. **Install from your phone:** Open LaserNotes on Android and tap **Download update** (or select your name → **Install on Android → Download Android APK** in the web notebook) to confirm the build server serves the APK and Android installs it in place.
+
+To pause automatic APK fetching on the build server, rename `android-signing.sha256` to `android-signing.sha256.disabled` in the LaserNotes data directory and let any active deploy check finish. To roll back the file the server offers, restore a known-good signed APK using the temporary file and rename commands in [Android and widget](#android-and-widget). For phones that already installed a newer version, revert the Android code on `main` so Actions can publish the prior behavior with a higher version code, then restore `android-signing.sha256` once the corrected release is latest.
 
 ## Grocery and recipe scaling
 
