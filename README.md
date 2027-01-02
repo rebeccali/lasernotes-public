@@ -25,7 +25,7 @@ To reach the same notebook through Cloudflare Tunnel and Access, follow the [Clo
 Requires iOS 17 or later. If your server uses Tailscale, keep Tailscale connected on your iPhone while pairing or syncing.
 
 1. Install [TestFlight](https://apps.apple.com/app/testflight/id899247664), accept your LaserNotes invitation and tap **Install**.
-2. Open your LaserNotes pairing invite on the iPhone and tap **Open in the LaserNotes app**.
+2. Open your LaserNotes pairing invite on the iPhone and tap **Open in the LaserNotes app**. On an older app build, choose **Show a key for an older app** (or use an existing pairing key) and enter the server address and key in **Connect**.
 
 When you see **Synced**, you’re ready. Connecting also uploads notes and photos you’ve already saved in the app. For automatic Tailscale connections, use [VPN On Demand](https://tailscale.com/docs/features/client/ios-vpn-on-demand?tab=ios).
 
@@ -33,11 +33,11 @@ When you see **Synced**, you’re ready. Connecting also uploads notes and photo
 
 Requires Android 9 or later. If your server uses Tailscale, keep Tailscale connected on your Android phone while downloading the APK, pairing, or syncing.
 
-1. Ask the owner for the signed Android APK. If you’re already signed in to the [web notebook](#web), select your name and choose **Download Android APK**.
+1. Ask the owner for the signed Android APK. If you’re already signed in to the [web notebook](#web), select your name and choose **Install on Android → Download Android APK**.
 2. Open the downloaded APK and follow Android’s install prompts.
-3. Open your LaserNotes pairing invite on the phone and tap **Open in the LaserNotes app**.
+3. Open your LaserNotes pairing invite on the phone and tap **Open in the LaserNotes app**. On an older app build, choose **Show a key for an older app** (or use an existing pairing key) and enter the server address and key in **Connect**.
 
-If the download is unavailable, ask the server owner to publish a signed APK. [Android build and publishing guide](docs/guide.md#android-and-widget)
+If the download is unavailable, ask the server owner to publish a signed APK. [Android build and publishing guide](docs/guide.md#android-and-widget) · [Release APKs from GitHub Actions](docs/guide.md#release-apks-from-github-actions)
 
 ## Web
 
