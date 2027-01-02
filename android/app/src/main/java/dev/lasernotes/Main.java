@@ -3,6 +3,7 @@ package dev.lasernotes;
 import android.app.*;
 import android.content.*;
 import android.os.*;
+import android.net.Uri;
 import android.graphics.Typeface;
 import android.text.InputType;
 import android.widget.*;
@@ -14,14 +15,17 @@ public class Main extends UI {
   LinearLayout cards;
   TextView status;
   Button downloadUpdate;
+  String pairingProblem = "";
+  AlertDialog connectDialog;
+  boolean redeeming;
   BroadcastReceiver updates = new BroadcastReceiver() {
     public void onReceive(Context c, Intent i) {
       draw();
     }
   };
   @Override
-  public void onCreate(Bundle s) {
-    super.onCreate(s);
+  public void onCreate(Bundle savedInstanceState) {
+    super.onCreate(savedInstanceState);
     page();
     LinearLayout top = row(page);
     stretch(top, heading("LaserNotes", 33));
@@ -73,6 +77,63 @@ public class Main extends UI {
         Sync.start(this);
     });
     Sync.schedule(this);
+    if (savedInstanceState == null) openInvite(getIntent());
+  }
+  @Override
+  protected void onNewIntent(Intent intent) {
+    super.onNewIntent(intent);
+    setIntent(intent);
+    openInvite(intent);
+  }
+  void openInvite(Intent intent) {
+    Uri link = intent.getData();
+    if (!Intent.ACTION_VIEW.equals(intent.getAction()) || link == null ||
+        !"lasernotes".equals(link.getScheme()) || !"pair".equals(link.getHost())) return;
+    intent.setData(null);
+    String origin = link.getQueryParameter("origin");
+    String invite = link.getQueryParameter("invite");
+    if (origin == null || invite == null || !invite.matches("[A-Za-z0-9_-]{43}")) {
+      showPairingProblem("Open the full LaserNotes invite link.");
+      return;
+    }
+    redeem(origin, invite, null, null);
+  }
+  void showPairingProblem(String message) {
+    pairingProblem = message;
+    draw();
+    toast(message);
+  }
+  void redeem(String origin, String invite, String clientId, String clientSecret) {
+    if (redeeming) return;
+    redeeming = true;
+    pairingProblem = "";
+    status.setText("Pairing…");
+    Sync.worker.execute(() -> {
+      try {
+        boolean sameOrigin = origin.equals(Pair.origin(this));
+        String id = clientId != null ? clientId : (sameOrigin ? Pair.read(this, "accessId") : "");
+        String secret = clientSecret != null ? clientSecret : (sameOrigin ? Pair.read(this, "accessSecret") : "");
+        Pair.redeem(this, origin, invite, id, secret);
+        runOnUiThread(() -> {
+          redeeming = false;
+          draw();
+        });
+        Sync.start(this);
+      } catch (Sync.CloudflareFailure e) {
+        runOnUiThread(() -> {
+          redeeming = false;
+          showPairingProblem(e.getMessage());
+          if (e.code < 500) pair(origin, invite);
+        });
+      } catch (Exception e) {
+        runOnUiThread(() -> {
+          redeeming = false;
+          showPairingProblem(e instanceof Sync.Failure ? e.getMessage()
+              : (e.getMessage() == null ? "Could not pair with this invite." : e.getMessage()));
+          if (clientId != null && !(e instanceof Sync.Failure)) pair(origin, invite);
+        });
+      }
+    });
   }
   void selectView(Button view, boolean selected) {
     view.setSelected(selected);
@@ -128,23 +189,29 @@ public class Main extends UI {
     }
     if (cards.getChildCount() == 0)
       cards.addView(label(query.isEmpty() ? "No notes here yet." : "No matching notes.", 16));
-    status.setText(Pair.origin(this).isEmpty()
+    status.setText(redeeming ? "Pairing…" : !pairingProblem.isEmpty() ? pairingProblem
+        : Pair.origin(this).isEmpty()
             ? "On this phone · Tap to connect"
             : Pair.prefs(this).getString("status", "Tap to sync"));
   }
   void pair() {
+    pair(Pair.origin(this), null);
+  }
+  void pair(String address, String invite) {
+    if (connectDialog != null) connectDialog.dismiss();
     LinearLayout box = new LinearLayout(this);
     box.setPadding(dp(22), dp(8), dp(22), 0);
     box.setOrientation(1);
     EditText url = new EditText(this), key = new EditText(this);
     url.setSingleLine();
     url.setHint("https://notebook.example");
-    url.setText(Pair.origin(this));
+    url.setText(address);
+    url.setEnabled(invite == null);
     box.addView(url);
     key.setSingleLine();
     key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
     key.setHint("Pairing key");
-    box.addView(key);
+    if (invite == null) box.addView(key);
     EditText accessId = new EditText(this), accessSecret = new EditText(this);
     accessId.setSingleLine();
     accessId.setHint("Cloudflare Access client ID (optional)");
@@ -155,23 +222,29 @@ public class Main extends UI {
     box.addView(accessSecret);
     ScrollView form = new ScrollView(this);
     form.addView(box);
-    new AlertDialog.Builder(this)
+    connectDialog = new AlertDialog.Builder(this)
         .setTitle("Connect to server")
+        .setMessage(invite == null ? null : "Enter the Cloudflare Access service token for this invite.")
         .setView(form)
         .setNegativeButton("Cancel", null)
         .setPositiveButton("Connect",
             (d, w) -> {
               String token = key.getText().toString().trim();
               String origin = url.getText().toString().trim();
-              if (token.isEmpty()) {
+              if (invite == null && token.isEmpty()) {
                 toast("Enter your pairing key");
                 return;
               }
               String clientId = accessId.getText().toString().trim();
               String clientSecret = accessSecret.getText().toString().trim();
+              if (invite != null) {
+                redeem(address, invite, clientId, clientSecret);
+                return;
+              }
               Sync.worker.execute(() -> {
                 try {
                   Pair.save(this, origin, token, clientId, clientSecret);
+                  runOnUiThread(() -> { pairingProblem = ""; draw(); });
                   Sync.start(this);
                 } catch (Exception e) {
                   runOnUiThread(() -> toast(e.getMessage()));

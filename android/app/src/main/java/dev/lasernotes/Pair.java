@@ -27,18 +27,37 @@ final class Pair {
                  .build());
     return gen.generateKey();
   }
-  static synchronized void save(Context c, String origin, String token,
-      String accessId, String accessSecret) throws Exception {
+  static void checkOrigin(String origin) throws Exception {
     java.net.URI uri = new java.net.URI(origin);
     if (!"https".equals(uri.getScheme()) || uri.getHost() == null || uri.getUserInfo() != null
         || !origin.equals("https://" + uri.getRawAuthority()))
       throw new Exception("Enter an HTTPS origin without a path");
+  }
+  static void checkAccess(String accessId, String accessSecret) throws Exception {
     if (accessId.isEmpty() != accessSecret.isEmpty())
       throw new Exception("Enter both Cloudflare Access fields or leave both blank");
     if (!accessId.matches("[!-~]*") || !accessSecret.matches("[!-~]*"))
       throw new Exception("Enter a valid Cloudflare Access client ID and secret");
+  }
+  static void checkAddressChange(Context c, String origin, String token) throws Exception {
     if (!origin(c).isEmpty() && !origin(c).equals(origin) && !token.equals(read(c, "token")))
       throw new Exception("Use the same pairing key when changing the address of this notebook");
+  }
+  static void redeem(Context c, String origin, String invite, String accessId, String accessSecret)
+      throws Exception {
+    checkOrigin(origin);
+    checkAccess(accessId, accessSecret);
+    checkAddressChange(c, origin, invite);
+    org.json.JSONObject body = new org.json.JSONObject().put("invite", invite);
+    byte[] result = Sync.call(origin, null, null, accessId, accessSecret, "redeem", body, 4096);
+    String key = new org.json.JSONObject(new String(result, "UTF-8")).getString("key");
+    save(c, origin, key, accessId, accessSecret);
+  }
+  static synchronized void save(Context c, String origin, String token,
+      String accessId, String accessSecret) throws Exception {
+    checkOrigin(origin);
+    checkAccess(accessId, accessSecret);
+    checkAddressChange(c, origin, token);
     String account;
     try {
       byte[] raw = Sync.call(origin, token, null, accessId, accessSecret, "users", null, 1024 * 1024);

@@ -10,6 +10,7 @@ final class Library: ObservableObject {
     @Published private(set) var status = "On this device"
     @Published private(set) var busy = false
     @Published var warning: String?
+    @Published var pendingInvite: PairInvite?
     @Published var selection: String?
     private var pairing: Pairing?
     private var delay: Task<Void, Never>?
@@ -25,12 +26,46 @@ final class Library: ObservableObject {
         }
     }
 
-    func connect(address: String, key: String, accessID: String, accessSecret: String) async throws {
+    func openInvite(_ url: URL) async {
+        do {
+            let invite = try PairInvite(url: url)
+            let next = try Pairing(address: invite.address, token: invite.token)
+            while busy { try await Task.sleep(for: .milliseconds(100)) }
+            let existing = pairing?.origin == next.origin ? pairing : nil
+            do {
+                try await connect(address: invite.address, key: "", accessID: existing?.accessID ?? "",
+                                  accessSecret: existing?.accessSecret ?? "", invite: invite)
+            } catch CloudflareError.refused {
+                pendingInvite = invite
+            }
+        } catch {
+            warning = connectionMessage(error, usingInvite: true)
+        }
+    }
+
+    func connectionMessage(_ error: Error, usingInvite: Bool) -> String {
+        if let error = error as? InviteError { return error.message }
+        if let error = error as? CloudflareError { return error.localizedDescription }
+        if case NotebookError.wrongAccount = error {
+            return "This device is already paired to another user."
+        }
+        return usingInvite ? "Could not pair with this invite. Check the link and connection."
+                           : "Check the HTTPS address, pairing key and connection."
+    }
+
+    func connect(address: String, key: String, accessID: String, accessSecret: String,
+                 invite: PairInvite? = nil) async throws {
         guard !busy else { throw NotebookError.unavailable }
-        var next = try Pairing(address: address, token: key, accessID: accessID, accessSecret: accessSecret)
+        let address = invite?.address ?? address
+        var next = try Pairing(address: address, token: invite?.token ?? key,
+                               accessID: accessID, accessSecret: accessSecret)
         if let pairing { try next.checkAddressChange(from: pairing) }
         busy = true
         defer { busy = false }
+        if let invite {
+            let deviceKey = try await API(pairing: next).redeem(invite.token)
+            next = try Pairing(address: address, token: deviceKey, accessID: accessID, accessSecret: accessSecret)
+        }
         do {
             let directory = try await API(pairing: next).directory()
             next.account = directory.me

@@ -77,7 +77,13 @@ struct ContentView: View {
                     ContentUnavailableView("Note unavailable", systemImage: "note.text")
                 }
             }
-            .sheet(isPresented: $pairing) { Connect(address: library.address) }
+            .sheet(isPresented: $pairing, onDismiss: { library.pendingInvite = nil }) {
+                Connect(address: library.pendingInvite?.address ?? library.address, invite: library.pendingInvite)
+                    .id(library.pendingInvite?.token)
+            }
+            .onChange(of: library.pendingInvite?.token) { _, token in
+                if token != nil { pairing = true }
+            }
             .alert("LaserNotes", isPresented: Binding(get: { library.warning != nil },
                                                        set: { if !$0 { library.warning = nil } })) {
                 Button("OK") { library.warning = nil }
@@ -90,6 +96,7 @@ private struct Connect: View {
     @EnvironmentObject private var library: Library
     @Environment(\.dismiss) private var dismiss
     @State var address: String
+    let invite: PairInvite?
     @State private var key = ""
     @State private var accessID = ""
     @State private var accessSecret = ""
@@ -101,7 +108,8 @@ private struct Connect: View {
                 Section {
                     TextField("https://notebook.example", text: $address)
                         .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-                    SecureField("Pairing key", text: $key)
+                        .disabled(invite != nil)
+                    if invite == nil { SecureField("Pairing key", text: $key) }
                 } footer: {
                     Text("Connecting uploads notes and photos saved on this device. Use your own notebook’s HTTPS address.")
                 }
@@ -115,18 +123,14 @@ private struct Connect: View {
                     Task {
                         do {
                             try await library.connect(address: address, key: key,
-                                                      accessID: accessID, accessSecret: accessSecret)
+                                                      accessID: accessID, accessSecret: accessSecret, invite: invite)
                             key = ""
                             dismiss()
-                        } catch let error as CloudflareError {
-                            problem = error.localizedDescription
-                        } catch NotebookError.wrongAccount {
-                            problem = "This device is already paired to another user. Use that user’s key."
                         } catch {
-                            problem = "Check the HTTPS address, pairing key and connection."
+                            problem = library.connectionMessage(error, usingInvite: invite != nil)
                         }
                     }
-                }.disabled(key.isEmpty || address.isEmpty || library.busy)
+                }.disabled((invite == nil && key.isEmpty) || address.isEmpty || library.busy)
             }
             .navigationTitle("Connect notebook")
             .toolbar { Button("Cancel") { dismiss() } }

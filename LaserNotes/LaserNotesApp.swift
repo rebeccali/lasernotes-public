@@ -16,6 +16,7 @@ struct LaserNotesApp: App {
                     guard url.scheme == "lasernotes" else { return }
                     library.reload()
                     switch url.host {
+                    case "pair": Task { await library.openInvite(url) }
                     case "note":
                         let id = url.lastPathComponent
                         if library.book.notes[id] != nil { library.selection = id }
